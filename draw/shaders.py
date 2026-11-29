@@ -35,6 +35,7 @@ set_line_width_vk = lambda shader, width=2.0: None
 set_point_size = gpu.state.point_size_set
 
 blend_set_alpha = lambda: gpu.state.blend_set("ALPHA")
+blend_set_alpha_premult = lambda: gpu.state.blend_set("ALPHA_PREMULT")
 blend_set_none = lambda: gpu.state.blend_set("NONE")
 
 depth_test_set_less = lambda: gpu.state.depth_test_set("LESS")
@@ -141,6 +142,7 @@ class Shaders:
             global set_point_size
 
             global blend_set_alpha
+            global blend_set_alpha_premult
             global blend_set_none
 
             global depth_test_set_less
@@ -155,6 +157,7 @@ class Shaders:
                 set_point_size = bgl.glPointSize
 
                 blend_set_alpha = lambda: bgl.glEnable(bgl.GL_BLEND)
+                blend_set_alpha_premult = lambda: bgl.glEnable(bgl.GL_BLEND); bgl.glBlendFunc(bgl.GL_ONE, bgl.GL_ONE_MINUS_SRC_ALPHA)
                 blend_set_none = lambda: bgl.glDisable(bgl.GL_BLEND)
 
                 depth_test_set_less = lambda: bgl.glEnable(bgl.GL_DEPTH_TEST)

@@ -976,11 +976,9 @@ class Segments:
         pass
 
     @classmethod
-    def from_corners(cls, corners: list[BMLoop] | set[BMLoop], umesh: "_umesh.UMesh"):
-        # NOTE: Need indexing islands and tagged corners
+    def from_corners_iter(cls, corners: list[BMLoop] | set[BMLoop], umesh: "_umesh.UMesh"):
         is_boundary = utils.is_boundary_func(umesh)
         appended = set()
-        segments = []
 
         get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True)
 
@@ -1099,8 +1097,12 @@ class Segments:
                 else:
                     break
 
-            segments.append(Segment(list(seg), umesh))
-        return cls(segments, umesh)
+            yield Segment(list(seg), umesh)
+
+    @classmethod
+    def from_corners(cls, corners: list[BMLoop] | set[BMLoop], umesh: "_umesh.UMesh"):
+        return cls([s for s in cls.from_corners_iter(corners, umesh)], umesh)
+
 
     def rotate_longest_to_first(self):
         idx = self.segments.index(max(self, key=lambda s: s.length_uv))

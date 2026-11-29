@@ -270,6 +270,11 @@ def is_visible_func(sync: bool):
     else:
         return BMFace.select.__get__
 
+def is_visible_face_func(umesh: "utypes.UMesh"):  # noqa
+    if umesh.sync:
+        return lambda f: not f.hide
+    else:
+        return BMFace.select.__get__
 
 def is_invisible_func(sync: bool):
     if sync:

@@ -209,8 +209,26 @@ class UNIV_OT_Draw_Test(bpy.types.Operator):
             self.texts = []
             return
 
-
         offset_lines = self.uv_segments_to_lines_with_offset(groups)
+        color = color_for_groups(groups)
+        self.mid_points, self.texts = self.calc_text_data_from_lines(offset_lines)
+
+        self.batch_smooth_color = batch_for_shader(
+            self.shader_smooth_color, "LINES", {"pos": offset_lines, "color": color}
+        )
+        self.batch_smooth_color_2 = batch_for_shader(
+            self.shader_smooth_color, "POINTS", {"pos": offset_lines[::2], "color": color[::2]}
+        )
+
+    def calc_from_simple_segments(self, groups: list[list[tuple[Vector, Vector]]], line_offset=0.008):
+        from gpu_extras.batch import batch_for_shader
+
+        if not groups:
+            self.mid_points = []
+            self.texts = []
+            return
+
+        offset_lines = self.uv_segments_to_lines_with_offset_simple(groups, line_offset=line_offset)
         color = color_for_groups(groups)
         self.mid_points, self.texts = self.calc_text_data_from_lines(offset_lines)
 
@@ -365,6 +383,35 @@ class UNIV_OT_Draw_Test(bpy.types.Operator):
                 idx += 1
                 edges[idx] = (end_edge + n).to_tuple()
                 idx += 1
+
+        return edges
+
+    @staticmethod
+    def uv_segments_to_lines_with_offset_simple(segments: list[list[tuple[Vector, Vector]]], line_offset=0.008):
+        """exact - correct line offset for flipped faces"""
+        import numpy as np
+
+        size = sum(len(seg) for seg in segments)
+
+        if line_offset == 0.0:
+            edges = np.array([l for seg in segments for line in seg for l in line], dtype="float32")
+        else:
+            edges = np.empty(shape=(size * 2, 2), dtype="float32")
+            idx = 0
+
+            for seg in segments:
+                for start_edge, end_edge in seg:
+                    # offset
+                    nx, ny = end_edge - start_edge
+
+                    n = Vector((-ny, nx))
+                    n.normalize()
+                    n *= line_offset
+
+                    edges[idx] = (start_edge + n).to_tuple()
+                    idx += 1
+                    edges[idx] = (end_edge + n).to_tuple()
+                    idx += 1
 
         return edges
 

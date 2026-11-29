@@ -391,3 +391,24 @@ UNITS_T = typing.Literal["mm", "cm", "m", "km", "in", "ft", "yd", "mi"]
 
 def unit_conversion(value: float, from_type: UNITS_T, to_type: UNITS_T) -> float:
     return value * UNIT_CONVERTION[from_type.lower()][0] * UNIT_CONVERTION[to_type.lower()][1]
+
+def rotate_2d(points, angle: float, pivot: Vector, aspect: float = 1.0) -> bool:
+    if math.isclose(angle, 0, abs_tol=0.0001):
+        return False
+
+    if aspect != 1.0:
+        rot_matrix = mathutils.Matrix.Rotation(angle, 2)
+        rot_matrix[0][1] = aspect * rot_matrix[0][1]
+        rot_matrix[1][0] = rot_matrix[1][0] / aspect
+
+        diff = pivot - (pivot @ rot_matrix)
+        for pt in points:
+            pt[:] = pt @ rot_matrix + diff
+    else:
+        rot_matrix = mathutils.Matrix.Rotation(-angle, 2)
+        diff = pivot - (rot_matrix @ pivot)
+        vec_rotate = Vector.rotate
+        for pt in points:
+            vec_rotate(pt, rot_matrix)
+            pt += diff
+    return True

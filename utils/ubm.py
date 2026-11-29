@@ -95,6 +95,14 @@ def calc_vert_centroid_from_faces(faces: list[BMFace]):
                 visited_verts.add(v)
     return sum_pos / total
 
+def calc_signed_area_uv_from_points_unnormalized(points) -> float:
+    area = 0.0
+    first_crn_co = points[-1]
+    for next_crn_co in points:
+        area += first_crn_co.cross(next_crn_co)
+        first_crn_co = next_crn_co
+    return area
+
 def calc_signed_face_area_uv(f, uv) -> float:
     area = 0.0
     corners = f.loops
@@ -263,7 +271,19 @@ def polyfill_beautify(coords) -> list[list[int]]:
     bm.faces.ensure_lookup_table()
     bm.normal_update()  # TODO: Test uv_parametrization with zero normal (if bad set normal to 0, 0, 1)
 
-    res = bmesh.ops.triangulate(bm, faces=bm.faces)  # beauty by default
+    res = bmesh.ops.triangulate(bm, faces=bm.faces)  # Beauty by default.
+    tris = [[v.index for v in f.verts] for f in res["faces"]]
+
+    bm.free()
+    return tris
+
+def polyfill_beautify_2d(coords) -> list[list[int]]:
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(co.to_3d()) for co in coords])
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()  # TODO: Test uv_parametrization with zero normal (if bad set normal to 0, 0, 1)
+
+    res = bmesh.ops.triangulate(bm, faces=bm.faces)  # Beauty by default.
     tris = [[v.index for v in f.verts] for f in res["faces"]]
 
     bm.free()

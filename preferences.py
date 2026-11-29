@@ -55,24 +55,21 @@ def _update_size_x(self, context):
     pref = univ_settings()
     if pref.lock_size and pref.size_y != pref.size_x:
         pref.size_y = pref.size_x
-        if pref.overlay_2d_uv_seam_edge_pixelize:
-            _update_drawer_2d_enable(self, context)
+        _update_drawer_2d_enable(self, context)
 
 
 def _update_size_y(self, context):
     pref = univ_settings()
     if pref.lock_size and pref.size_x != pref.size_y:
         pref.size_x = pref.size_y
-        if pref.overlay_2d_uv_seam_edge_pixelize:
-            _update_drawer_2d_enable(self, context)
+        _update_drawer_2d_enable(self, context)
 
 
 def _update_lock_size(self, context):
     pref = univ_settings()
     if pref.lock_size and pref.size_y != pref.size_x:
         pref.size_y = pref.size_x
-        if pref.overlay_2d_uv_seam_edge_pixelize:
-            _update_drawer_2d_enable(self, context)
+        _update_drawer_2d_enable(self, context)
 
 
 def update_panel(_self, _context):
@@ -432,6 +429,7 @@ Some operators, can interact with trims:
     overlay_2d_show_uv_flipped_face: BoolProperty(name="Show Flipped Faces", default=True, update=_update_drawer_2d_enable)
     overlay_2d_show_uv_edge_seam: BoolProperty(name="Show Seams", default=True, update=_update_drawer_2d_enable)
     overlay_2d_show_uv_constraints: BoolProperty(name="Show Constraints", default=True, update=_update_drawer_2d_enable)
+    overlay_2d_show_uv_padding: BoolProperty(name="Show Padding", default=True, update=_update_drawer_2d_enable)
 
     overlay_2d_uv_edge_h_constraints_color: FloatVectorProperty(name="H-Constr", default=(0.85, 1.0, 0.0, 0.15),
         min=0.0, max=1.0, size=4, subtype="COLOR"
@@ -447,6 +445,10 @@ Some operators, can interact with trims:
     )
 
     overlay_2d_uv_flipped_face_color: FloatVectorProperty(name="Flipped Face", default=(1.0, 0.0, 0.0, 0.1),
+        min=0.0, max=1.0, size=4, subtype="COLOR"
+    )
+
+    overlay_2d_uv_padding_color: FloatVectorProperty(name="Padding", default=(0.6, 0.6, 0.6, 0.01),
         min=0.0, max=1.0, size=4, subtype="COLOR"
     )
 
@@ -509,7 +511,7 @@ Some operators, can interact with trims:
     merge_overlap: BoolProperty(name="Lock Overlaps", default=False)
     udim_source: EnumProperty(name="Pack to", default="CLOSEST_UDIM", items=_udim_source)
 
-    padding: IntProperty(name="Padding", default=8, min=0, soft_min=2, soft_max=32, max=64, step=2,
+    padding: IntProperty(name="Padding", default=8, min=0, soft_min=2, soft_max=32, max=64, step=2, update=_update_drawer_2d_enable,
                          subtype="PIXEL", description="Space between islands in pixels.\n\n"
                                                       "Formula for converting the current Padding implementation to Margin:\n"
                                                       "Margin = Padding / 2 / Texture Size\n\n"

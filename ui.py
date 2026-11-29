@@ -687,6 +687,9 @@ class UNIV_PT_GlobalSettings(Panel):
                 row = col.row(align=True)
                 row.prop(pref, "overlay_2d_show_uv_flipped_face", text="")
                 row.prop(pref, "overlay_2d_uv_flipped_face_color")
+                row = col.row(align=True)
+                row.prop(pref, "overlay_2d_show_uv_padding", text="")
+                row.prop(pref, "overlay_2d_uv_padding_color")
 
                 col.separator()
 

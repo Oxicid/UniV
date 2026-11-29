@@ -264,7 +264,7 @@ class SegmentsDrawSimple:
     # target_area: bpy.types.Area = None
 
     @classmethod
-    def draw_register(cls, groups: "typing.Sequence[typing.Iterable]"):
+    def draw_register(cls, groups: "typing.Sequence[typing.Iterable]", line_offset=0.008):
         # TODO: Add segments statistic.
         from gpu_extras.batch import batch_for_shader
         from ..utils import UNIV_OT_Draw_Test, color_for_groups
@@ -280,7 +280,7 @@ class SegmentsDrawSimple:
         cls.shader = gpu.shader.from_builtin("SMOOTH_COLOR")
         cls.shader2 = gpu.shader.from_builtin("SMOOTH_COLOR")
 
-        offset_lines = UNIV_OT_Draw_Test.uv_segments_to_lines_with_offset(groups)
+        offset_lines = UNIV_OT_Draw_Test.uv_segments_to_lines_with_offset(groups, line_offset)
         color = color_for_groups(groups)
         cls.mid_points, cls.texts = UNIV_OT_Draw_Test.calc_text_data_from_lines(offset_lines)
 
