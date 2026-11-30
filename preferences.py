@@ -55,14 +55,14 @@ def _update_size_x(self, context):
     pref = univ_settings()
     if pref.lock_size and pref.size_y != pref.size_x:
         pref.size_y = pref.size_x
-        _update_drawer_2d_enable(self, context)
+    _update_drawer_2d_enable(self, context)
 
 
 def _update_size_y(self, context):
     pref = univ_settings()
     if pref.lock_size and pref.size_x != pref.size_y:
         pref.size_x = pref.size_y
-        _update_drawer_2d_enable(self, context)
+    _update_drawer_2d_enable(self, context)  # TODO: Move to transform instead update.
 
 
 def _update_lock_size(self, context):
@@ -430,6 +430,7 @@ Some operators, can interact with trims:
     overlay_2d_show_uv_edge_seam: BoolProperty(name="Show Seams", default=True, update=_update_drawer_2d_enable)
     overlay_2d_show_uv_constraints: BoolProperty(name="Show Constraints", default=True, update=_update_drawer_2d_enable)
     overlay_2d_show_uv_padding: BoolProperty(name="Show Padding", default=True, update=_update_drawer_2d_enable)
+    overlay_2d_is_half_padding: BoolProperty(name="Half Padding", default=True, update=_update_drawer_2d_enable)
 
     overlay_2d_uv_edge_h_constraints_color: FloatVectorProperty(name="H-Constr", default=(0.85, 1.0, 0.0, 0.15),
         min=0.0, max=1.0, size=4, subtype="COLOR"

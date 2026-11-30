@@ -10,7 +10,7 @@ from mathutils import Vector
 from itertools import groupby
 
 
-def get_aspect_ratio(umesh=None):
+def get_aspect_ratio(umesh=None) -> float:
     """Aspect Y. Used for multiply by Y axis."""
     if umesh:
         # Aspect from checker

@@ -506,9 +506,9 @@ class DrawCallFlipped2D:
 from mathutils.geometry import intersect_line_line_2d
 
 class AdvLine:
-    def __init__(self, a: Vector, idx: int):
+    def __init__(self, a: Vector, b: Vector, idx: int):
         self.a = a
-        self._b = None
+        self.b = b
         self.idx = idx
         self.next = self
 
@@ -520,12 +520,6 @@ class AdvLine:
         v = (self.b-self.a)
         v.normalize()
         return v
-
-    @property
-    def b(self):
-        if self._b:
-            return self._b
-        return self.next.a
 
     @property
     def length(self):
@@ -546,7 +540,7 @@ class AdvLine:
     def collapse_to_next(self):
         nxt = self.next
         assert self is not nxt
-
+        self.b = nxt.a
         self.next = nxt.next
 
         # Helping GC?
@@ -590,7 +584,7 @@ class AdvLine:
         n *= offset
 
         self.a += n
-        self._b += n
+        self.b += n
 
     def point_is_left(self, c) -> bool:
         return (self.b - self.a).cross(c - self.a) > 0.0
@@ -619,8 +613,7 @@ class DrawCallPadding2D:
         self.shader.uniform_float("color", self.color)
         self.batch_tris.draw(self.shader)
         if self.batch_lines:
-            # self.shader.uniform_float("color", Vector(self.color) * 1.4)
-            self.shader.uniform_float("color", [1.0, 0.2, 0.0, 1.05])
+            self.shader.uniform_float("color", Vector(self.color) * 1.4)
             self.batch_lines.draw(self.shader)
 
         # shaders.depth_test_set_none()
@@ -637,7 +630,8 @@ class DrawCallPadding2D:
         #         tris = cls.extract_data(umesh)
         # else:
 
-        tris, lines_ = cls.extract_data(umesh, utils.get_pad())
+        tris, lines_ = cls.extract_data(umesh,
+                                        utils.get_pad() / 2.0 if prefs().overlay_2d_is_half_padding else utils.get_pad())
 
         if not len(tris):
             return None
@@ -651,26 +645,33 @@ class DrawCallPadding2D:
         return cls(batch_tris, batch_lines)
 
     @classmethod
-    def extract_data(cls, umesh: UMesh, padding = 0.008 * 2, abs_tol = 0.01):
+    def extract_data(cls, umesh: UMesh, padding, abs_tol = 0.01):
+        if umesh.aspect > 1.0:
+            padding *= umesh.aspect
+
         boundary_corners = cls.get_visible_boundary_corners(umesh)
 
         tris = []
         lines_ = []
         local_offset = -padding
-        for s in utypes.Segments.from_corners_iter(boundary_corners, umesh):
-            if s.start_co != s.end_co:  # Remove no-cyclic segments. Unlikely case???
+        for seg in utypes.Segments.from_corners_iter(boundary_corners, umesh):
+            if seg.start_co != seg.end_co:  # Remove no-cyclic segments. Unlikely case???
                 continue
+            new_seg = cls.get_reduced_segment_by_angle(seg, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
 
-            cls.reduce_segments_by_angle(s, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
 
-            # assert len(s) >= 3, "Zero area case"
-            adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(s)
+            adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(new_seg)
 
-            if not adv_lines:
-                # Zero length case 1.
-                continue
-            if adv_lines[-1].next is not adv_lines[0]:
+            if (not adv_lines) or (adv_lines[-1].next is not adv_lines[0]):
                 # Zero length case 2.
+                bb = utypes.BBox.calc_bbox_uv_corners(seg.get_corners_iter(included=True), seg.umesh.uv)
+                bb.xmin -= padding
+                bb.xmax += padding
+                bb.ymin -= padding
+                bb.ymax += padding
+
+                tris.extend(bb.draw_data_tris())
+                lines_.extend(bb.draw_data_lines())
                 continue
 
             # Make stable.
@@ -693,8 +694,6 @@ class DrawCallPadding2D:
                         continue
 
             for l in line.lines_iter():
-                l._b = l.next.a.copy()
-            for l in line.lines_iter():
                 l.offset_line(local_offset)
 
             line = cls.final_clip_from_offset_lines(line, padding)
@@ -704,12 +703,18 @@ class DrawCallPadding2D:
                     polyfill_add_to_buffer_2d(points, tris)
                     continue
 
-            cls.fill_lines_and_tris_from_segment(line, points, lines_, tris)
+            cls.fill_lines_and_tris_from_segment(line, points, lines_, tris, umesh.aspect)
 
         return tris, lines_
 
     @staticmethod
-    def fill_lines_and_tris_from_segment(line: AdvLine, points: list[Vector], lines_: list[Vector], tris: list[Vector]):
+    def fill_lines_and_tris_from_segment(line: AdvLine, points: list[Vector], lines_: list[Vector], tris: list[Vector], aspect: float):
+        if aspect != 1.0:
+            aspect_mul = Vector((1.0 / aspect, 1.0))
+            for l in line.lines_iter():
+                l.a *= aspect_mul
+                l.b *= aspect_mul
+
         for l in line.lines_iter():
             a = l.a
             b = l.b
@@ -719,6 +724,7 @@ class DrawCallPadding2D:
             # Non-linked case.
             c = l.next.a
             if b != c:
+
                 lines_.append(b)
                 lines_.append(c)
 
@@ -782,20 +788,18 @@ class DrawCallPadding2D:
 
                 if (not line.is_reducible_angle()) and line.next.is_reducible_angle():
                     if line.point_is_left(line.next.next.b):
-
-                        tmp_line = AdvLine(line.next.next.a.copy(), 0)
-                        tmp_line._b = line.next.next.b.copy()
+                        tmp_line = AdvLine(line.next.next.a.copy(), line.next.next.b.copy(), 0)
 
                         angle = line.next.angle_signed(tmp_line, 0.0)
                         utils.rotate_2d([tmp_line.b], -angle, tmp_line.a)
 
                         isect = line.isect_with_prolongation(tmp_line, offset)
-
                     else:
                         isect = line.isect_with_prolongation(line.next.next, offset)
 
                     if isect:
                         line.collapse_to_next()
+                        line.b[:] = isect
                         line.next.a[:] = isect
                         first = line
                         is_collapsed = True
@@ -895,11 +899,9 @@ class DrawCallPadding2D:
                     break
 
                 if line.is_reducible_angle():
-                    a = line.a
-                    b = line.next.b
-                    if (b - a).length <= offset:
+                    if (line.next.b - line.a).length <= offset:
                         line.collapse_to_next()
-                        first = line  # Replace with valid
+                        first = line  # Replace with valid.
                         is_collapsed = True
                         reduce_by_angle = True
                         break
@@ -924,6 +926,7 @@ class DrawCallPadding2D:
                     isect = curr_line.isect(next_line)
 
                 if isect:
+                    # TODO: First pass make clip, and then reduce (add flags)
                     curr_line.b[:] = isect
                     next_line.a[:] = isect
                 else:
@@ -981,18 +984,15 @@ class DrawCallPadding2D:
                                             and curr_line.is_reducible_angle()
                                             and next_line.is_reducible_angle()
                                             and next_line.next.is_reducible_angle()):
-                                        # prev_line._b = next_line.a.copy()
-                                        curr_line.b[:] = next_line.b
+
+                                        # curr_line.b[:] = next_line.b
                                         curr_line.collapse_to_next()
 
                                         lead_line = prev_line
                                         is_collapsed = True
                                         break
 
-                    else:
-                        # Prolongate edge.
-                        curr_line._b += curr_line.vec * offset  # noqa
-                        next_line.a -= next_line.vec * offset
+
 
             if not is_collapsed:
                 break
@@ -1025,17 +1025,22 @@ class DrawCallPadding2D:
             # Normalize direction.
             seg_signed_area_uv = -seg_signed_area_uv
             circular_points = list(reversed(circular_points))
-            adv_lines: list[AdvLine] = [AdvLine(line.copy(), i) for i, line in enumerate(circular_points)]
-        else:
-            adv_lines: list[AdvLine] = [AdvLine(line.copy(), i) for i, line in enumerate(circular_points)]
+        adv_lines: list[AdvLine] = [AdvLine(a.copy(), b.copy(), i) for i, (a, b) in enumerate(utils.splitshift(circular_points))]
 
-        for curr_line, next_line in utils.splitshift(adv_lines):
-            curr_line.next = next_line
+        if s.umesh.aspect != 1.0:
+            aspect_mul = Vector((s.umesh.aspect, 1.0))
+            for curr_line, next_line in utils.splitshift(adv_lines):
+                curr_line.next = next_line
+                curr_line.a *= aspect_mul
+                curr_line.b *= aspect_mul
+        else:
+            for curr_line, next_line in utils.splitshift(adv_lines):
+                curr_line.next = next_line
 
         return adv_lines, is_outer, seg_signed_area_uv, circular_points
 
     @staticmethod
-    def reduce_segments_by_angle(s, abs_tol):
+    def get_reduced_segment_by_angle(s: utypes.Segment, abs_tol):
         new_s = []
         it = iter(s)
         first_adv_crn = next(it)
@@ -1044,6 +1049,12 @@ class DrawCallPadding2D:
             if not math.isclose(angle, 0.0, abs_tol=abs_tol):
                 new_s.append(first_adv_crn)
                 first_adv_crn = adv_crn
+            else:
+                length_first = first_adv_crn.length_uv
+                if length_first < first_adv_crn.length_uv:
+                    if not math.isclose(length_first, 0.0, abs_tol=abs_tol):
+                        first_adv_crn = adv_crn
+
         if first_adv_crn != s[0]:
             angle = first_adv_crn.angle(s[0], 0.0)
             if not math.isclose(angle, 0.0, abs_tol=abs_tol):
@@ -1052,7 +1063,7 @@ class DrawCallPadding2D:
                 # The starting adv_crn may not be at the beginning of the "line",
                 # so the first element is replaced with the last one.
                 new_s[0] = first_adv_crn
-        s.seg = new_s
+        return utypes.Segment(new_s, s.umesh)
 
     @staticmethod
     def get_visible_boundary_corners(umesh):
@@ -1394,7 +1405,7 @@ def safe_remove_update_tracker():
 
 class Drawer2D:
     draw_objects: dict[str, list[DrawCallSeams2D | DrawCallConstraints2D]] = {}
-    drawers: list[type[DrawCallSeams2D | DrawCallConstraints2D]] = []
+    drawers: list[type[DrawCallSeams2D | DrawCallConstraints2D | DrawCallPadding2D | DrawCallFlipped2D]] = []
     dirt = True
     handler = None
     sync = True
@@ -1442,11 +1453,13 @@ class Drawer2D:
             cls.dirt = True
             return
 
+        aspect = utils.get_aspect_ratio()
         unique_objects_with_uv = [obj for obj in bpy.context.objects_in_mode_unique_data if obj.data.uv_layers]  # fmt: skip
         for obj in unique_objects_with_uv:
             obj_id = obj.name
             if obj_id not in draw_objects:
                 umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj)
+                umesh.aspect = aspect
 
                 draw_calls_seq = []
                 for drawer in cls.drawers:
