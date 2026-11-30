@@ -7,6 +7,7 @@ import gpu
 import math
 import bmesh
 import contextlib
+import itertools
 
 from mathutils import Vector
 from gpu_extras.batch import batch_for_shader
@@ -660,9 +661,6 @@ class DrawCallPadding2D:
         lines_ = []
         local_offset = -padding
         for seg in utypes.Segments.from_corners_iter(boundary_corners, umesh):  # TODO: Add .from_boundary_corners_iter
-            if seg.start_co != seg.end_co:  # Remove no-cyclic segments. Unlikely case???
-                continue
-
             new_seg = cls.get_reduced_segment_by_angle(seg, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
 
             adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(new_seg)
@@ -703,7 +701,7 @@ class DrawCallPadding2D:
             for l in line.lines_iter():
                 l.offset_line_with_prolongation(local_offset)
 
-            line = cls.final_clip_from_offset_lines(line, padding)
+            line = cls.final_clip_from_offset_lines(line, padding, is_outer)
 
             if not is_outer:
                 if line.size_less_then(3):
@@ -725,7 +723,7 @@ class DrawCallPadding2D:
 
 
     @classmethod
-    def final_clip_from_offset_lines(cls, lead_line: AdvLine, offset: float):
+    def final_clip_from_offset_lines(cls, lead_line: AdvLine, offset: float, is_outer: bool):
         has_potential_self_isect = False
         for first_line_n in lead_line.lines_iter():
             isect_line = first_line_n.next
@@ -753,7 +751,10 @@ class DrawCallPadding2D:
                 first_line_n = first_line.next
                 next_lines = []
                 to_break = False
-                for isect_line, _ in zip(first_line.lines_iter(), range(min(size-3, 10))):
+
+                max_steps = min(size-4 if is_outer else size-2, 10)
+                max_steps = max(0, max_steps)
+                for isect_line in itertools.islice(first_line.lines_iter(), max_steps):
                     if isect_line is first_line:
                         continue
                     next_lines.append(isect_line)
@@ -1089,28 +1090,34 @@ class DrawCallPadding2D:
         is_visible = utils.is_visible_face_func(umesh)
         boundary_corners = []
 
-        for e in umesh.bm.edges:
-            if e.is_contiguous:
-                crn_a, crn_b = e.link_loops
-                if is_boundary(crn_a):
-                    if is_visible(crn_a.face):
+        if umesh.is_full_face_selected:
+            for e in umesh.bm.edges:
+                if e.is_contiguous:
+                    crn_a, crn_b = e.link_loops
+                    if is_boundary(crn_a):
                         boundary_corners.append(crn_a)
-                    if is_visible(crn_b.face):
                         boundary_corners.append(crn_b)
-                else:
-                    if not is_visible(crn_a.face):
-                        boundary_corners.append(crn_b)
+                elif e.is_boundary:
+                    boundary_corners.append(e.link_loops[0])
+        else:
+            for e in umesh.bm.edges:
+                if e.is_contiguous:
+                    crn_a, crn_b = e.link_loops
+                    if is_boundary(crn_a):
+                        if is_visible(crn_a.face):
+                            boundary_corners.append(crn_a)
+                        if is_visible(crn_b.face):
+                            boundary_corners.append(crn_b)
+                    else:
+                        if not is_visible(crn_a.face):
+                            boundary_corners.append(crn_b)
 
-            elif e.is_wire:
-                continue
-            elif e.is_boundary:
-                crn = e.link_loops[0]
-                if is_visible(crn.face):
-                    boundary_corners.append(crn)
-            else:
-                for crn in e.link_loops:
+
+                elif e.is_boundary:
+                    crn = e.link_loops[0]
                     if is_visible(crn.face):
                         boundary_corners.append(crn)
+            # Skip non-manifold case.
         return boundary_corners
 
 
