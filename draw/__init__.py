@@ -536,13 +536,22 @@ class AdvLine:
             other.b,
         )
 
+    def isect_with_first_prolongation(self, other, offset: float, dist: float=2.0):
+
+        return intersect_line_line_2d(
+            self.a,
+            self.b + (self.vec * (offset * dist)),
+            other.a,
+            other.b,
+        )
+
     def isect(self, other):
         return intersect_line_line_2d(self.a, self.b, other.a, other.b)
 
     def collapse_to_next(self):
         nxt = self.next
         assert self is not nxt
-        self.b = nxt.a
+        self.b = nxt.b
         self.next = nxt.next
 
         # Helping GC?
@@ -933,7 +942,6 @@ class DrawCallPadding2D:
                             line.next.a[:] = mid_value
                         else:
                             line.collapse_to_next()
-                            line.b[:] = line.next.a
                         first = line
                         is_collapsed = True
                         reduce_by_angle = True
@@ -955,14 +963,14 @@ class DrawCallPadding2D:
             is_collapsed = False
 
             for line in first.lines_iter():
-                if line is line.next:
-                    break
-
+                # TODO: Reduce length like in two endpoints, with intersects.
                 if line.is_reducible_angle():  # TODO: Add prolongate isect, if line.next.is_reducible_angle() and not `is_outer`
                     if line.next.length <= offset:
+                        if line is line.next:
+                            break
+
                         line.collapse_to_next()
-                        line.b[:] = line.next.a
-                        first = line  # Replace with valid
+                        first = line.next  # Replace with valid
                         is_collapsed = True
                         reduce_by_angle = True
                         break
@@ -1003,14 +1011,60 @@ class DrawCallPadding2D:
             is_collapsed = False
 
             for line in first.lines_iter():
-                if line is line.next:
-                    break
+                line_n = line.next
+                if line_n.is_reducible_angle():
+                    line_nn = line_n.next
+                    if (line_n.a - line_nn.b).length <= offset:
+                        if line_n is line_nn:
+                            break
 
-                if line.is_reducible_angle():
-                    if (line.next.b - line.a).length <= offset:
-                        line.collapse_to_next()
-                        line.b[:] = line.next.a
-                        first = line  # Replace with valid.
+                        # A simple collapse can significantly alter the topology.
+                        # First, check for intersections with the next two edges to achieve more stable results.
+                        if not line.is_reducible_angle():
+                            # Isect with line.next.next
+                            if line is not line_nn:
+                                isect = line.isect_with_first_prolongation(line_nn, offset)
+                                if isect:
+                                    line.collapse_to_next()
+                                    line.b[:] = isect
+                                    line.next.a[:] = isect
+
+                                    # Collapse small length.
+                                    first = line.next
+                                    if (first.is_reducible_angle()
+                                            and (first is not first.next)
+                                            and (first.length <= offset)):
+                                        first.collapse_to_next()
+
+                                    is_collapsed = True
+                                    reduce_by_angle = True
+                                    break
+
+                                # Isect with line.next.next.next. Remove two edges.
+                                line_nnn = line_nn.next
+                                if line is not line_nnn:
+                                    isect = line.isect_with_first_prolongation(line_nnn, offset)
+                                    if isect:
+                                        assert not line.point_is_left(line_nnn.b)  # Impossible cases?
+                                        assert not line.isect_with_first_prolongation(line_nn, offset)
+                                        line.collapse_to_next()
+                                        line.collapse_to_next()
+                                        line.b[:] = isect
+                                        line.next.a[:] = isect
+
+                                        # Collapse small length.
+                                        first = line.next
+                                        if (first.is_reducible_angle()
+                                                and (first is not first.next)
+                                                and (first.length <= offset)):
+                                            first.collapse_to_next()
+
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+
+                        line_n.collapse_to_next()
+                        first = line_n  # Replace with valid.
                         is_collapsed = True
                         reduce_by_angle = True
                         break
@@ -1071,8 +1125,6 @@ class DrawCallPadding2D:
         it = iter(s)
         is_appended_without_check = False
         for first_adv_crn in it:
-            if new_s:
-                assert first_adv_crn != new_s[-1]
             if is_appended_without_check:
                 if isclose(first_adv_crn.angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
                     first_adv_crn = new_s[-1]
@@ -1084,11 +1136,8 @@ class DrawCallPadding2D:
 
             for adv_crn_2 in it:
                 angle = first_adv_crn.angle(adv_crn_2, 0.0)
-                angle_is_zero = isclose(angle, 0.0, abs_tol=angle_tol)
-                if angle_is_zero:
-                    length_is_zero = isclose(first_adv_crn.length_uv, 0.0, abs_tol=0.00001)
-                    if length_is_zero:
-                        # if not math.isclose(length_first, 0.0, abs_tol=abs_tol):
+                if isclose(angle, 0.0, abs_tol=angle_tol):
+                    if isclose(first_adv_crn.length_uv, 0.0, abs_tol=0.00001):
                         first_adv_crn = adv_crn_2
                 else:
                     is_appended_without_check = True
@@ -1097,7 +1146,8 @@ class DrawCallPadding2D:
 
         if len(new_s) >= 2:
             if isclose(new_s[0].angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
-                del new_s[0]
+                if not isclose(new_s[0].length_uv, 0.0, abs_tol=0.00001):
+                    del new_s[0]
 
         return utypes.Segment(new_s, s.umesh)
 
