@@ -751,7 +751,6 @@ class DrawCallPadding2D:
         size = len(lead_line)
         while True:
             is_collapsed = False
-
             for first_line in lead_line.lines_iter():
                 if first_line.flag:
                     continue
@@ -786,6 +785,7 @@ class DrawCallPadding2D:
                         # Intersections alone are not sufficient for removal without checking the signed area, as they may represent valid segments.
                         # Intersections are still needed for users, for visual analysis.
                         signed_area = utils.calc_signed_area_uv_from_points_unnormalized(points_a)
+
                         if signed_area >= 0:
                             for _ in range(len(next_lines)-1):
                                 size -= 1
@@ -794,8 +794,10 @@ class DrawCallPadding2D:
                             first_line.next.a[:] = isect
 
                             first_line.next.flag = 1
-                            is_collapsed = True
                             lead_line = first_line.next.next
+                        else:
+                            lead_line = lead_line.next
+                        is_collapsed = True
                         to_break = True
                         break
 
