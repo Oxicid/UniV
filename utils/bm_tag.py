@@ -134,7 +134,7 @@ def is_boundary_func(
 
     invisible_check - hidden shared face return True
     """
-
+    # TODO: Rename `with_flipped_check` to `non_manifold_like_boundary`.
     def catcher(uv: BMLayerItem, is_boundary_):
         if with_seam:
 

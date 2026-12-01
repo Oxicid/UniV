@@ -1100,6 +1100,76 @@ class Segments:
             yield Segment(list(seg), umesh)
 
     @classmethod
+    def from_all_border_corners_fast_iter(cls, umesh: "_umesh.UMesh"):
+        """ NOTE: Input corners must be boundary and manifold.
+        Non-manifolds can also be included in a segment, but this may result in non-cyclic segments that are displayed incorrectly.
+        However, for user this is good for visual analysis."""
+        appended = set()
+
+        get_next_border_crn = utils.get_linked_forward_boundary_crn_from_boundary_fn(umesh)
+        get_prev_border_crn = utils.get_linked_backward_boundary_crn_from_boundary_fn(umesh)
+
+        for first_crn in cls._get_all_visible_boundary_corners_without_non_manifolds(umesh):
+            if first_crn in appended:
+                continue
+
+            appended.add(first_crn)
+            seg = [first_crn]
+
+            # Forward Grow
+            while True:
+                next_check = get_next_border_crn(seg[-1].link_loop_next)
+                if next_check in appended:
+                    break
+                else:
+                    seg.append(next_check)
+                    appended.add(next_check)
+
+            # Backward Grow
+            while True:
+                next_check = get_prev_border_crn(seg[0].link_loop_prev)
+                if next_check in appended:
+                    yield Segment([AdvCorner(b_crn, umesh, is_pair=False) for b_crn in  seg], umesh)
+                    break
+                else:
+                    seg.insert(0, next_check)
+                    appended.add(next_check)
+
+    @staticmethod
+    def _get_all_visible_boundary_corners_without_non_manifolds(umesh):
+        is_boundary = utils.is_boundary_func(umesh)
+        is_visible = utils.is_visible_face_func(umesh)
+
+        if umesh.is_full_face_selected:
+            for e in umesh.bm.edges:
+                if e.is_contiguous:
+                    crn_a, crn_b = e.link_loops
+                    if is_boundary(crn_a):
+                        yield crn_a
+                        yield crn_b
+                elif e.is_boundary:
+                    yield e.link_loops[0]
+        else:
+            for e in umesh.bm.edges:
+                if e.is_contiguous:
+                    crn_a, crn_b = e.link_loops
+                    if is_boundary(crn_a):
+                        if is_visible(crn_a.face):
+                            yield crn_a
+                        if is_visible(crn_b.face):
+                            yield crn_b
+                    else:
+                        if not is_visible(crn_a.face):
+                            yield crn_b
+
+                elif e.is_boundary:
+                    crn = e.link_loops[0]
+                    if is_visible(crn.face):
+                        yield crn
+
+
+
+    @classmethod
     def from_corners(cls, corners: list[BMLoop] | set[BMLoop], umesh: "_umesh.UMesh"):
         return cls([s for s in cls.from_corners_iter(corners, umesh)], umesh)
 

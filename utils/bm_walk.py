@@ -87,6 +87,46 @@ def get_linked_crn_iter_fn(umesh, *, included=False, with_seam=True, invisible_c
     from . import is_boundary_func
     return catcher(is_boundary_func(umesh, with_seam=with_seam, invisible_check=invisible_check), included_=included)
 
+def get_linked_forward_boundary_crn_from_boundary_fn(umesh, *, with_seam=True, invisible_check=True) \
+        -> typing.Callable[[BMLoop], "BMLoop"]:  # fmt: skip
+    def catcher(is_boundary_):
+        def get_linked(first_crn: BMLoop):
+            bm_iter = first_crn
+
+            while True:
+                if is_boundary_(bm_iter):
+                    return bm_iter
+
+                bm_iter = bm_iter.link_loop_radial_prev.link_loop_next
+
+                if bm_iter == first_crn:
+                    return first_crn
+
+        return get_linked
+
+    from . import is_boundary_func
+    return catcher(is_boundary_func(umesh, with_seam=with_seam, invisible_check=invisible_check))
+
+def get_linked_backward_boundary_crn_from_boundary_fn(umesh, *, with_seam=True, invisible_check=True) \
+        -> typing.Callable[[BMLoop], "BMLoop"]:  # fmt: skip
+    def catcher(is_boundary_):
+        def get_linked(first_crn: BMLoop):
+            bm_iter = first_crn
+
+            while True:
+                if is_boundary_(bm_iter):
+                    return bm_iter
+
+                bm_iter = bm_iter.link_loop_radial_prev.link_loop_prev
+
+                if bm_iter == first_crn:
+                    return first_crn
+
+        return get_linked
+
+    from . import is_boundary_func
+    return catcher(is_boundary_func(umesh, with_seam=with_seam, invisible_check=invisible_check))
+
 
 def linked_crn_to_vert_without_coord_check_with_seam_for_sync_unwrap(crn: BMLoop):
     """Linked to arg corner with_seam without coord check(non-included)

@@ -655,12 +655,11 @@ class DrawCallPadding2D:
         if umesh.aspect > 1.0:
             padding *= umesh.aspect
 
-        boundary_corners = cls.get_visible_boundary_corners(umesh)
-
         tris = []
         lines_ = []
         local_offset = -padding
-        for seg in utypes.Segments.from_corners_iter(boundary_corners, umesh):  # TODO: Add .from_boundary_corners_iter
+        for seg in utypes.Segments.from_all_border_corners_fast_iter(umesh):
+
             new_seg = cls.get_reduced_segment_by_angle(seg, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
 
             adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(new_seg)
@@ -867,7 +866,6 @@ class DrawCallPadding2D:
             line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
             line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
         else:
-
             line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
             line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
             line = cls.reduce_by_length(line, offset*0.8, abs_tol)
@@ -920,14 +918,22 @@ class DrawCallPadding2D:
             is_collapsed = False
 
             for line in first.lines_iter():
-                if line is line.next:
+                line_n = line.next
+                if line is line_n:
                     # is_collapsed = False
                     break
 
                 if line.is_reducible_angle():
-                    if line.length <= offset and line.next.length <= offset:
-                        line.collapse_to_next()
-                        line.b[:] = line.next.a
+                    if line.length <= offset and line_n.length <= offset:
+                        line_nn = line_n.next
+                        if line_nn.length <= offset and line_nn.is_reducible_angle():
+                            mid_value = line_nn.a.lerp(line_nn.b, 0.5)
+                            line.collapse_to_next()
+                            line.b[:] = mid_value
+                            line.next.a[:] = mid_value
+                        else:
+                            line.collapse_to_next()
+                            line.b[:] = line.next.a
                         first = line
                         is_collapsed = True
                         reduce_by_angle = True
@@ -1059,66 +1065,42 @@ class DrawCallPadding2D:
         return adv_lines, is_outer, seg_signed_area_uv, circular_points
 
     @staticmethod
-    def get_reduced_segment_by_angle(s: utypes.Segment, abs_tol):
+    def get_reduced_segment_by_angle(s: utypes.Segment, angle_tol):
+        from math import isclose
         new_s = []
         it = iter(s)
-        first_adv_crn = next(it)
-        for adv_crn in it:
-            angle = first_adv_crn.angle(adv_crn, 0.0)
-            if not math.isclose(angle, 0.0, abs_tol=abs_tol):
-                new_s.append(first_adv_crn)
-                first_adv_crn = adv_crn
+        is_appended_without_check = False
+        for first_adv_crn in it:
+            if new_s:
+                assert first_adv_crn != new_s[-1]
+            if is_appended_without_check:
+                if isclose(first_adv_crn.angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
+                    first_adv_crn = new_s[-1]
+                else:
+                    new_s.append(first_adv_crn)
+                is_appended_without_check = False
             else:
-                length_first = first_adv_crn.length_uv
-                if length_first < first_adv_crn.length_uv:
-                    if not math.isclose(length_first, 0.0, abs_tol=abs_tol):
-                        first_adv_crn = adv_crn
+                new_s.append(first_adv_crn)
 
-        if first_adv_crn != s[0]:
-            angle = first_adv_crn.angle(s[0], 0.0)
-            if not math.isclose(angle, 0.0, abs_tol=abs_tol):
-                new_s.append(first_adv_crn)
-            else:
-                # The starting adv_crn may not be at the beginning of the "line",
-                # so the first element is replaced with the last one.
-                new_s[0] = first_adv_crn
+            for adv_crn_2 in it:
+                angle = first_adv_crn.angle(adv_crn_2, 0.0)
+                angle_is_zero = isclose(angle, 0.0, abs_tol=angle_tol)
+                if angle_is_zero:
+                    length_is_zero = isclose(first_adv_crn.length_uv, 0.0, abs_tol=0.00001)
+                    if length_is_zero:
+                        # if not math.isclose(length_first, 0.0, abs_tol=abs_tol):
+                        first_adv_crn = adv_crn_2
+                else:
+                    is_appended_without_check = True
+                    new_s.append(adv_crn_2)
+                    break
+
+        if len(new_s) >= 2:
+            if isclose(new_s[0].angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
+                del new_s[0]
+
         return utypes.Segment(new_s, s.umesh)
 
-    @staticmethod
-    def get_visible_boundary_corners(umesh):
-        is_boundary = utils.is_boundary_func(umesh)
-        is_visible = utils.is_visible_face_func(umesh)
-        boundary_corners = []
-
-        if umesh.is_full_face_selected:
-            for e in umesh.bm.edges:
-                if e.is_contiguous:
-                    crn_a, crn_b = e.link_loops
-                    if is_boundary(crn_a):
-                        boundary_corners.append(crn_a)
-                        boundary_corners.append(crn_b)
-                elif e.is_boundary:
-                    boundary_corners.append(e.link_loops[0])
-        else:
-            for e in umesh.bm.edges:
-                if e.is_contiguous:
-                    crn_a, crn_b = e.link_loops
-                    if is_boundary(crn_a):
-                        if is_visible(crn_a.face):
-                            boundary_corners.append(crn_a)
-                        if is_visible(crn_b.face):
-                            boundary_corners.append(crn_b)
-                    else:
-                        if not is_visible(crn_a.face):
-                            boundary_corners.append(crn_b)
-
-
-                elif e.is_boundary:
-                    crn = e.link_loops[0]
-                    if is_visible(crn.face):
-                        boundary_corners.append(crn)
-            # Skip non-manifold case.
-        return boundary_corners
 
 
 class DrawCall3D:
