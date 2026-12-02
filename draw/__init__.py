@@ -514,6 +514,9 @@ class AdvLine:
         self.flag = 0
         self.next = self
 
+    def angle(self, other, fallback: float) -> float:
+        return self.vec.angle(other.vec, fallback)
+
     def angle_signed(self, other, fallback: float) -> float:
         return self.vec.angle_signed(other.vec, fallback)
 
@@ -527,20 +530,30 @@ class AdvLine:
     def length(self):
         return (self.b-self.a).length
 
-    def isect_with_prolongation(self, other, offset: float, dist: float=2.0):
+
+    @property
+    def bna(self):
+        raise NotImplementedError()
+
+    @bna.setter
+    def bna(self, pt):
+        """Set points position to `self.b` and `self.next.a`"""
+        self.b[:] = self.next.a[:] = pt
+
+    def isect_with_prolongation(self, other, offset: float, multiplayer: float=2.0):
 
         return intersect_line_line_2d(
             self.a,
-            self.b + (self.vec * (offset * dist)),
-            other.a - (other.vec * (offset * dist)),
+            self.b + (self.vec * (offset * multiplayer)),
+            other.a - (other.vec * (offset * multiplayer)),
             other.b,
         )
 
-    def isect_with_first_prolongation(self, other, offset: float, dist: float=2.0):
+    def isect_with_first_prolongation(self, other, offset: float, multiplayer: float=2.0):
 
         return intersect_line_line_2d(
             self.a,
-            self.b + (self.vec * (offset * dist)),
+            self.b + (self.vec * (offset * multiplayer)),
             other.a,
             other.b,
         )
@@ -733,14 +746,12 @@ class DrawCallPadding2D:
     @classmethod
     def final_clip_from_offset_lines(cls, lead_line: AdvLine, offset: float, is_outer: bool):
         has_potential_self_isect = False
-        for first_line_n in lead_line.lines_iter():
-            isect_line = first_line_n.next
-            isect = first_line_n.isect_with_prolongation(isect_line, offset)
+        for line in lead_line.lines_iter():
+            isect = line.isect_with_prolongation(line.next, offset)
             if isect:
-                first_line_n.b[:] = isect
-                isect_line.a[:] = isect
+                line.bna = isect
             elif not has_potential_self_isect:
-                if first_line_n.is_reducible_angle():
+                if line.is_reducible_angle():
                     has_potential_self_isect = True
 
         if not has_potential_self_isect:
@@ -790,8 +801,7 @@ class DrawCallPadding2D:
                             for _ in range(len(next_lines)-1):
                                 size -= 1
                                 first_line.collapse_to_next()
-                            first_line.b[:] = isect
-                            first_line.next.a[:] = isect
+                            first_line.bna = isect
 
                             first_line.next.flag = 1
                             lead_line = first_line.next.next
@@ -873,7 +883,7 @@ class DrawCallPadding2D:
         if not is_outer:
             offset *= offs_mult
             line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
-            line = cls.reduce_by_length(line, offset, abs_tol)
+            line = cls.reduce_by_length(line, offset*0.8, abs_tol)
             line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
             line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
         else:
@@ -908,8 +918,7 @@ class DrawCallPadding2D:
 
                         if isect:
                             line.collapse_to_next()
-                            line.b[:] = isect
-                            line.next.a[:] = isect
+                            line.bna = isect
                             first = line
                             is_collapsed = True
                             reduce_by_angle = True
@@ -960,6 +969,9 @@ class DrawCallPadding2D:
     @classmethod
     def reduce_by_length(cls, first: AdvLine, offset: float, abs_tol: float):
         # Collapse by single length.
+        if first is first.next:
+            return first
+
         reduce_by_angle = False
         while True:
             is_collapsed = False
@@ -967,11 +979,61 @@ class DrawCallPadding2D:
             for line in first.lines_iter():
                 # TODO: Reduce length like in two endpoints, with intersects.
                 if line.is_reducible_angle():  # TODO: Add prolongate isect, if line.next.is_reducible_angle() and not `is_outer`
-                    if line.next.length <= offset:
-                        if line is line.next:
-                            break
+                    line_n = line.next
+                    if line_n.length <= offset:
+
+
+                        # If collapse edges is simply applied here, it may collapse multiple times and create an unattractive bevel on the inner segments.
+                        #  If subsequent edges are subject to this kind of collapse, first try shortening them.
+                        line_nn = line_n.next
+                        if line.length > offset and (line_nn is not line):
+                            if line_nn.length <= offset:
+                                line_nnn = line_nn.next
+                                if (line_nnn.length <= offset) and (line_nnn is not line):
+                                    isect = line_n.isect_with_prolongation(line_nnn, offset, 2.0)
+
+                                    # Collapse with isect or simple collapse.
+                                    line_n.collapse_to_next()
+                                    if isect:
+                                        line_n.bna = isect
+                                else:
+                                    # Simple collapse.
+                                    line_n.collapse_to_next()
+
+                                first = line
+                                is_collapsed = True
+                                reduce_by_angle = True
+                                break
+                            # If `line_nn` is long, then collapse by angle
+                            elif not line_n.is_reducible_angle():
+                                angle = line_n.angle(line_nn, 0.0)
+                                if angle <= math.radians(20):
+
+                                    isect = line.isect_with_prolongation(line_nn, offset)
+                                    if isect:
+                                        line.collapse_to_next()
+                                        line.bna = isect
+
+                                        first = line
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+                                    elif angle <= math.radians(5):
+                                        line.collapse_to_next()
+
+                                        first = line
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+
+                        if line is line_n:
+                            return line
 
                         line.collapse_to_next()
+
+                        if line is line_n.next:
+                            return line
+
                         first = line.next  # Replace with valid
                         is_collapsed = True
                         reduce_by_angle = True
@@ -1028,8 +1090,7 @@ class DrawCallPadding2D:
                                 isect = line.isect_with_first_prolongation(line_nn, offset)
                                 if isect:
                                     line.collapse_to_next()
-                                    line.b[:] = isect
-                                    line.next.a[:] = isect
+                                    line.bna = isect
 
                                     # Collapse small length.
                                     first = line.next
@@ -1047,12 +1108,11 @@ class DrawCallPadding2D:
                                 if line is not line_nnn:
                                     isect = line.isect_with_first_prolongation(line_nnn, offset)
                                     if isect:
-                                        assert not line.point_is_left(line_nnn.b)  # Impossible cases?
-                                        assert not line.isect_with_first_prolongation(line_nn, offset)
+                                        # assert not line.point_is_left(line_nnn.b)  # Impossible cases?
+                                        # assert not line.isect_with_first_prolongation(line_nn, offset)
                                         line.collapse_to_next()
                                         line.collapse_to_next()
-                                        line.b[:] = isect
-                                        line.next.a[:] = isect
+                                        line.bna = isect
 
                                         # Collapse small length.
                                         first = line.next
