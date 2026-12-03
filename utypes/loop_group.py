@@ -1104,36 +1104,28 @@ class Segments:
         """ NOTE: Input corners must be boundary and manifold.
         Non-manifolds can also be included in a segment, but this may result in non-cyclic segments that are displayed incorrectly.
         However, for user this is good for visual analysis."""
-        appended = set()
 
-        get_next_border_crn = utils.get_linked_forward_boundary_crn_from_boundary_fn(umesh)
-        get_prev_border_crn = utils.get_linked_backward_boundary_crn_from_boundary_fn(umesh)
-
-        for first_crn in cls._get_all_visible_boundary_corners_without_non_manifolds(umesh):
-            if first_crn in appended:
-                continue
-
-            appended.add(first_crn)
-            seg = [first_crn]
+        def lz_get_next_boundaries():
+            nonlocal crn
+            yield crn
 
             # Forward Grow
             while True:
-                next_check = get_next_border_crn(seg[-1].link_loop_next)
-                if next_check in appended:
+                crn = get_next_border_crn(crn.link_loop_next)  # noqa
+                if crn in appended:
                     break
                 else:
-                    seg.append(next_check)
-                    appended.add(next_check)
+                    yield crn
+                    appended.add(crn)
 
-            # Backward Grow
-            while True:
-                next_check = get_prev_border_crn(seg[0].link_loop_prev)
-                if next_check in appended:
-                    yield seg
-                    break
-                else:
-                    seg.insert(0, next_check)
-                    appended.add(next_check)
+        appended = set()
+        get_next_border_crn = utils.get_linked_forward_boundary_crn_from_boundary_fn(umesh)
+        for crn in cls._get_all_visible_boundary_corners_without_non_manifolds(umesh):
+            if crn in appended:
+                continue
+
+            appended.add(crn)
+            yield lz_get_next_boundaries()
 
     @staticmethod
     def _get_all_visible_boundary_corners_without_non_manifolds(umesh):
@@ -1147,8 +1139,10 @@ class Segments:
                     if is_boundary(crn_a):
                         yield crn_a
                         yield crn_b
-                elif e.is_boundary:
-                    yield e.link_loops[0]
+                else:
+                    try:
+                        yield from e.link_loops
+                    except: pass  # noqa
         else:
             for e in umesh.bm.edges:
                 if e.is_contiguous:
@@ -1162,11 +1156,12 @@ class Segments:
                         if not is_visible(crn_a.face):
                             yield crn_b
 
-                elif e.is_boundary:
-                    crn = e.link_loops[0]
-                    if is_visible(crn.face):
-                        yield crn
-
+                else:
+                    try:
+                        for crn in e.link_loops:
+                            if is_visible(crn.face):
+                                yield crn
+                    except: pass  # noqa
 
 
     @classmethod

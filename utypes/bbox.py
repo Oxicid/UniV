@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import math
-from math import inf, floor
 import copy
 import typing
+
+from math import inf, floor
 from mathutils import Vector, Matrix
 from bmesh.types import BMLoop, BMLayerItem
 
@@ -106,7 +107,7 @@ class BBox:
         return cls(xmin, xmax, ymin, ymax), [xmin_co, xmax_co, ymin_co, ymax_co]
 
     @classmethod
-    def calc_bbox_uv_corners(cls, group, uv):
+    def calc_bbox_uv_corners(cls, group: typing.Iterable[BMLoop], uv):
         xmin = math.inf
         xmax = -math.inf
         ymin = math.inf

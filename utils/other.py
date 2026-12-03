@@ -298,7 +298,7 @@ def strip_by(seq, *, key):
 def reshape_to_pair(lst: list[Vector]) -> list[tuple[Vector, Vector]]:
     return list(zip(*[iter(lst)] * 2))  # noqa
 
-def splitshift(seq: list[T], circular=True):
+def splitshift(seq: typing.Iterable[T]):
     it = iter(seq)
     try:
         start_elem = curr_elem = next(it)
@@ -313,8 +313,7 @@ def splitshift(seq: list[T], circular=True):
         yield curr_elem, next_elem
         curr_elem = next_elem
 
-    if circular:
-        yield next_elem, start_elem
+    yield next_elem, start_elem
 
 def load_lib(
     lib_name: str,
