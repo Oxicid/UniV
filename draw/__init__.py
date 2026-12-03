@@ -681,15 +681,14 @@ class DrawCallPadding2D:
         lines_ = []
         local_offset = -padding
         for seg in utypes.Segments.from_all_border_corners_fast_iter(umesh):
+            new_seg, total_linked_face_area_uv = cls.get_reduced_segment_by_angle(seg, umesh, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
 
-            new_seg = cls.get_reduced_segment_by_angle(seg, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
-
-            adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(new_seg)
+            adv_lines, is_outer, seg_signed_area_uv, points = cls.init_adv_lines_and_get_outer_status_with_offset(new_seg, umesh, total_linked_face_area_uv)
 
             # Zero length or non-manifold case.
             if ((not adv_lines) or (adv_lines[-1].next is not adv_lines[0])
                     or len(points) <= 2):
-                bb = utypes.BBox.calc_bbox_uv_corners(seg.get_corners_iter(included=True), seg.umesh.uv)
+                bb = utypes.BBox.calc_bbox_uv_corners(seg, umesh.uv)
                 bb.xmin -= padding
                 bb.xmax += padding
                 bb.ymin -= padding
@@ -1140,24 +1139,16 @@ class DrawCallPadding2D:
 
 
     @classmethod
-    def init_adv_lines_and_get_outer_status_with_offset(cls, s):
-        from ..utils import calc_signed_face_area_uv
+    def init_adv_lines_and_get_outer_status_with_offset(cls, s: list[bmesh.types.BMLoop], umesh, total_linked_face_area_uv: float):
         seg_signed_area_uv = 0.0
-        total_linked_face_area_uv = 0.0
-
         circular_points: list[Vector] = []
 
-        adv_crn_a: utypes.AdvCorner
-        uv = s.umesh.uv
-
-        for adv_crn_a, adv_crn_b in utils.splitshift(s):
-            a = adv_crn_a.curr_pt
-            b = adv_crn_b.curr_pt
+        uv = umesh.uv
+        for crn_a, crn_b in utils.splitshift(s):
+            a = crn_a[uv].uv
+            b = crn_b[uv].uv
             circular_points.append(a)
-
             seg_signed_area_uv += a.cross(b)
-            total_linked_face_area_uv += calc_signed_face_area_uv(adv_crn_a.face, uv)
-
 
         island_is_flipped = total_linked_face_area_uv < 0.0
         is_outer = (seg_signed_area_uv < 0.0) == island_is_flipped
@@ -1165,53 +1156,81 @@ class DrawCallPadding2D:
         if island_is_flipped:
             # Normalize direction.
             seg_signed_area_uv = -seg_signed_area_uv
-            circular_points = list(reversed(circular_points))
-        adv_lines: list[AdvLine] = [AdvLine(a.copy(), b.copy(), i) for i, (a, b) in enumerate(utils.splitshift(circular_points))]
+            circular_points.reverse()
 
-        if s.umesh.aspect != 1.0:
-            aspect_mul = Vector((s.umesh.aspect, 1.0))
-            for curr_line, next_line in utils.splitshift(adv_lines):
-                curr_line.next = next_line
-                curr_line.a *= aspect_mul
-                curr_line.b *= aspect_mul
+
+        if umesh.aspect != 1.0:
+            aspect_mul = Vector((umesh.aspect, 1.0))
+            adv_lines = [AdvLine(a*aspect_mul, b*aspect_mul, i) for i, (a, b) in enumerate(utils.splitshift(circular_points))]
         else:
-            for curr_line, next_line in utils.splitshift(adv_lines):
-                curr_line.next = next_line
+            adv_lines = [AdvLine(a.copy(), b.copy(), i) for i, (a, b) in enumerate(utils.splitshift(circular_points))]
+
+
+        for curr_line, next_line in utils.splitshift(adv_lines):
+            curr_line.next = next_line
 
         return adv_lines, is_outer, seg_signed_area_uv, circular_points
 
     @staticmethod
-    def get_reduced_segment_by_angle(s: utypes.Segment, angle_tol):
+    def get_reduced_segment_by_angle(s: list[bmesh.types.BMLoop], umesh, angle_tol):
         from math import isclose
-        new_s = []
-        it = iter(s)
-        is_appended_without_check = False
-        for first_adv_crn in it:
-            if is_appended_without_check:
-                if isclose(first_adv_crn.angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
-                    first_adv_crn = new_s[-1]
-                else:
-                    new_s.append(first_adv_crn)
-                is_appended_without_check = False
-            else:
-                new_s.append(first_adv_crn)
+        from ..utils import calc_signed_face_area_uv
 
-            for adv_crn_2 in it:
-                angle = first_adv_crn.angle(adv_crn_2, 0.0)
-                if isclose(angle, 0.0, abs_tol=angle_tol):
-                    if isclose(first_adv_crn.length_uv, 0.0, abs_tol=0.00001):
-                        first_adv_crn = adv_crn_2
+        it = iter(s)
+        uv = umesh.uv
+        appended_without_check_crn_diff: Vector | None = None
+        new_s: list[bmesh.types.BMLoop] = []
+        # seg_signed_area_uv = 0.0
+        total_linked_face_area_uv = 0.0
+        # circular_points: list[Vector] = []
+
+        for crn in it:
+            if appended_without_check_crn_diff:
+
+                # Skip flat or zero length `crn` and use prev diff.
+                a_ = crn[uv].uv
+                curr_diff = crn.link_loop_next[uv].uv - a_
+                if isclose(curr_diff.angle(appended_without_check_crn_diff, 0.0), 0.0, abs_tol=angle_tol):
+                    curr_diff = appended_without_check_crn_diff
                 else:
-                    is_appended_without_check = True
-                    new_s.append(adv_crn_2)
+                    new_s.append(crn)
+                    # a = a_
+                    total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
+                appended_without_check_crn_diff = None
+            else:
+                a = crn[uv].uv
+                curr_diff = crn.link_loop_next[uv].uv - a
+                new_s.append(crn)
+                # circular_points.append(a)
+
+                total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
+
+            for crn_next in it:
+                b = crn_next[uv].uv
+                next_diff = crn_next.link_loop_next[uv].uv - b
+                # Skip flat or zero length `crn`.
+                if isclose(curr_diff.angle(next_diff, 0.0), 0.0, abs_tol=angle_tol):
+                    # A zero-length `crn` can ruin everything. Replace it with a potentially non-zero value.
+                    if isclose(curr_diff.length, 0.0, abs_tol=0.00001):
+                        curr_diff = next_diff
+                else:
+                    new_s.append(crn_next)
+
+                    # seg_signed_area_uv += a.cross(b)
+
+                    appended_without_check_crn_diff = next_diff
+                    total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
                     break
 
         if len(new_s) >= 2:
-            if isclose(new_s[0].angle(new_s[-1], 0.0), 0.0, abs_tol=angle_tol):
-                if not isclose(new_s[0].length_uv, 0.0, abs_tol=0.00001):
-                    del new_s[0]
+            # Keep crn with a length of zero or delete the flat one.
+            first_diff = new_s[0].link_loop_next[uv].uv - new_s[0][uv].uv
+            last_diff = new_s[-1].link_loop_next[uv].uv - new_s[-1][uv].uv
+            if isclose(first_diff.angle(last_diff, 0.0), 0.0, abs_tol=angle_tol):
+                if not isclose(first_diff.length, 0.0, abs_tol=0.00001):
+                    new_s[0] = new_s.pop()
 
-        return utypes.Segment(new_s, s.umesh)
+        return new_s, total_linked_face_area_uv
 
 
 

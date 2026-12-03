@@ -1129,7 +1129,7 @@ class Segments:
             while True:
                 next_check = get_prev_border_crn(seg[0].link_loop_prev)
                 if next_check in appended:
-                    yield Segment([AdvCorner(b_crn, umesh, is_pair=False) for b_crn in  seg], umesh)
+                    yield seg
                     break
                 else:
                     seg.insert(0, next_check)
