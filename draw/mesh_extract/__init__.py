@@ -7,6 +7,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 from ... import utypes
 from ... import utils
+from . import padding
 
 
 def extract_seams_umesh_ex(umesh: utypes.UMesh, coords_append):

@@ -1,0 +1,703 @@
+# SPDX-FileCopyrightText: 2026 Oxicid
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import math
+import bmesh
+import itertools
+
+from math import isclose
+from mathutils import Vector
+from mathutils.geometry import intersect_line_line_2d
+
+from ... import utils
+from ... import utypes
+from ...utypes import UMesh
+from ...utils import polyfill_beautify_2d, calc_signed_face_area_uv
+
+def polyfill_add_to_buffer_2d(points, tris):
+    for a, b, c in polyfill_beautify_2d(points):
+        tris.append(points[a])
+        tris.append(points[b])
+        tris.append(points[c])
+
+
+class AdvLine:
+    def __init__(self, a: Vector, b: Vector, idx: int):
+        self.a = a
+        self.b = b
+        self.idx = idx
+        self.flag = 0
+        self.next = self
+
+    def angle(self, other, fallback: float) -> float:
+        return self.vec.angle(other.vec, fallback)
+
+    def angle_signed(self, other, fallback: float) -> float:
+        return self.vec.angle_signed(other.vec, fallback)
+
+    @property
+    def vec(self):
+        v = (self.b-self.a)
+        v.normalize()
+        return v
+
+    @property
+    def length(self):
+        return (self.b-self.a).length
+
+
+    @property
+    def bna(self):
+        raise NotImplementedError()
+
+    @bna.setter
+    def bna(self, pt):
+        """Set points position to `self.b` and `self.next.a`"""
+        self.b[:] = self.next.a[:] = pt
+
+    def isect_with_prolongation(self, other, offset: float, multiplayer: float=2.0):
+
+        return intersect_line_line_2d(
+            self.a,
+            self.b + (self.vec * (offset * multiplayer)),
+            other.a - (other.vec * (offset * multiplayer)),
+            other.b,
+        )
+
+    def isect_with_first_prolongation(self, other, offset: float, multiplayer: float=2.0):
+
+        return intersect_line_line_2d(
+            self.a,
+            self.b + (self.vec * (offset * multiplayer)),
+            other.a,
+            other.b,
+        )
+
+    def isect(self, other):
+        return intersect_line_line_2d(self.a, self.b, other.a, other.b)
+
+    def collapse_to_next(self):
+        nxt = self.next
+        assert self is not nxt
+        self.b = nxt.b
+        self.next = nxt.next
+
+        # Helping GC?
+        nxt.next = None
+
+    @property
+    def is_valid(self):
+        return (self is not self.next) and self.next
+
+    def __len__(self):
+        n = 1
+        line = self
+        while True:
+            next_elem = line.next
+            if next_elem is self:
+                break
+            n+=1
+            line = next_elem
+        return n
+
+    def lines_iter(self):
+        yield self
+
+        line = self.next
+        while line is not self:
+            yield line
+            line = line.next
+
+    def is_reducible_angle(self):
+        return self.vec.angle_signed(self.next.vec, 0.0) > 0.0
+
+    def size_greater_then(self, v: int):
+        return any(i > v for i, _ in enumerate(self.lines_iter(), start=1))
+
+    def size_less_then(self, size: int):
+        return not any(i > size for i, _ in enumerate(self.lines_iter(), start=1))
+
+    def offset_line_with_prolongation(self, offset: float):
+        # offset
+        vec = self.vec
+        n = vec.orthogonal()
+        n *= offset
+
+        self.a += n
+        self.b += n
+
+        self.a += vec * offset
+        self.b -= vec * offset
+
+    def point_is_left(self, c) -> bool:
+        return (self.b - self.a).cross(c - self.a) > 0.0
+
+
+class Padding2D:
+
+    @classmethod
+    def extract_data(cls, umesh: UMesh, padding, abs_tol = 0.01):
+        if umesh.aspect > 1.0:
+            padding *= umesh.aspect
+
+        tris = []
+        lines_ = []
+        local_offset = -padding
+        for seg in utypes.Segments.from_all_border_corners_fast_iter(umesh):
+            line, is_outer, seg_signed_area_uv, points = cls.get_initialized_lines_from_reduced_segment_by_angle(seg, umesh, abs_tol)  # NOTE: That remove co-planars, usefully for isect.
+
+            # Zero length or non-manifold case.
+            if not line:
+                if points:
+                    bb = utypes.BBox.calc_bbox(points)
+                    bb.xmin -= padding
+                    bb.xmax += padding
+                    bb.ymin -= padding
+                    bb.ymax += padding
+
+                    tris.extend(bb.draw_data_tris())
+                    lines_.extend(bb.draw_data_lines())
+                continue
+
+            if not math.isclose(seg_signed_area_uv, 0, abs_tol=0.00001):
+                line = cls.reduce(line, padding, abs_tol, is_outer, 1.6)
+
+            # Filled case.
+            if not is_outer:
+                # After the reduce operation, there may be 4 (or possibly more) lines
+                # left that have not been reduced because the sign has changed.
+
+                if line.size_less_then(3):
+                    polyfill_add_to_buffer_2d(points, tris)
+                    continue
+
+                if all(not l.is_reducible_angle() for l in line.lines_iter()):
+                    new_signed_area = sum(l.a.cross(l.b) for l in line.lines_iter())
+                    if (seg_signed_area_uv < 0.0) != (new_signed_area < 0.0):
+                        polyfill_add_to_buffer_2d(points, tris)
+                        continue
+
+
+            for l in line.lines_iter():
+                l.offset_line_with_prolongation(local_offset)
+
+            line = cls.final_clip_from_offset_lines(line, padding, is_outer, seg_signed_area_uv)
+
+            if not is_outer:
+                if line.size_less_then(3):
+                    polyfill_add_to_buffer_2d(points, tris)
+                    continue
+                else:
+                    points_ = []
+                    for l in line.lines_iter():
+                        points_.append(l.a)
+                        points_.append(l.b)
+                    new_area = utils.calc_signed_area_uv_from_points_unnormalized(points_)
+                    if (seg_signed_area_uv <= 0.0) != (new_area <= 0.0):
+                        polyfill_add_to_buffer_2d(points, tris)
+                        continue
+
+            cls.fill_lines_and_tris_from_segment(line, points, lines_, tris, umesh.aspect)
+
+        return tris, lines_
+
+    @staticmethod
+    def get_initialized_lines_from_reduced_segment_by_angle(
+                s: list[bmesh.types.BMLoop], umesh: utypes.UMesh, angle_tol: float) -> tuple[AdvLine | None, bool, float, list[Vector]]:
+
+
+        it = iter(s)
+        uv = umesh.uv
+        appended_without_check_crn_diff: Vector | None = None
+        seg_signed_area_uv = 0.0
+        total_linked_face_area_uv = 0.0
+        circular_points: list[Vector] = []
+
+        for crn in it:
+            if appended_without_check_crn_diff:
+                # Skip flat or zero length `crn` and use prev diff.
+                a_ = crn[uv].uv
+                curr_diff = crn.link_loop_next[uv].uv - a_
+                if isclose(curr_diff.angle(appended_without_check_crn_diff, 0.0), 0.0, abs_tol=angle_tol):
+                    curr_diff = appended_without_check_crn_diff
+                else:
+                    a = a_
+                    seg_signed_area_uv += b.cross(a)  # noqa
+                    circular_points.append(a)
+                    total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
+                appended_without_check_crn_diff = None
+            else:
+                a = crn[uv].uv
+                curr_diff = crn.link_loop_next[uv].uv - a
+                circular_points.append(a)
+
+                total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
+
+            for crn_next in it:
+                b = crn_next[uv].uv
+                next_diff = crn_next.link_loop_next[uv].uv - b
+                # Skip flat or zero length `crn`.
+                if isclose(curr_diff.angle(next_diff, 0.0), 0.0, abs_tol=angle_tol):
+                    # A zero-length `crn` can ruin everything. Replace it with a potentially non-zero value.
+                    if isclose(curr_diff.length, 0.0, abs_tol=0.00001):
+                        curr_diff = next_diff
+                else:
+                    circular_points.append(b)
+                    seg_signed_area_uv += a.cross(b)  # noqa
+                    a = b
+                    appended_without_check_crn_diff = next_diff
+                    total_linked_face_area_uv += calc_signed_face_area_uv(crn.face, uv)
+                    break
+
+        size = len(circular_points)
+        if size >= 3:
+            # Keep crn with a length of zero or delete the flat one.
+            seg_signed_area_uv += circular_points[-1].cross(circular_points[0])
+            first_diff = circular_points[0] - circular_points[1]
+            last_diff = circular_points[-1] - circular_points[0]
+            if isclose(first_diff.angle(last_diff, 0.0), 0.0, abs_tol=angle_tol):
+                if not isclose(first_diff.length, 0.0, abs_tol=0.00001):
+                    circular_points[0] = circular_points.pop()
+                    if size == 3:
+                        return None, True, 0.0, circular_points
+        else:
+            if size == 1:
+                circular_points.append(crn.link_loop_next[uv].uv)  # noqa
+                if utils.all_equal(circular_points):
+                    return None, True, 0.0, circular_points
+                # For outering, for avoid `polyfill_beautify` (incorrect size).
+                total_linked_face_area_uv = 1.0
+                seg_signed_area_uv = 1.0
+
+            elif size == 2:
+                circular_points.append(crn_next.link_loop_next[uv].uv)  # noqa
+                if utils.all_equal(circular_points) or (circular_points[1] == circular_points[2]):
+                    return None, True, 0.0, circular_points
+                total_linked_face_area_uv = 1.0
+                seg_signed_area_uv = 0
+            else:
+                return None, True, 0.0, circular_points
+
+        # Init lines.
+        island_is_flipped = total_linked_face_area_uv < 0.0
+        is_outer = (seg_signed_area_uv < 0.0) == island_is_flipped
+
+        if not is_outer:
+            if isclose(seg_signed_area_uv, 0, abs_tol=0.00001):
+                is_outer = True
+                island_is_flipped = True
+
+        if island_is_flipped:
+            # Normalize direction.
+            seg_signed_area_uv = -seg_signed_area_uv
+            circular_points.reverse()
+
+        if umesh.aspect != 1.0:
+            aspect_mul = Vector((umesh.aspect, 1.0))
+            adv_lines = (AdvLine(a*aspect_mul, b*aspect_mul, i) for i, (a, b) in enumerate(utils.splitshift(circular_points)))
+        else:
+            adv_lines = (AdvLine(a.copy(), b.copy(), i) for i, (a, b) in enumerate(utils.splitshift(circular_points)))
+
+        next_line: AdvLine | None = None
+        for curr_line, next_line in utils.splitshift(adv_lines):
+            curr_line.next = next_line
+
+        return next_line, is_outer, seg_signed_area_uv, circular_points
+
+    @classmethod
+    def reduce(cls, line: AdvLine, offset: float, abs_tol: float, is_outer: bool, offs_mult: float) -> AdvLine:
+        if not is_outer:
+            offset *= offs_mult
+            line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
+            line = cls.reduce_by_length(line, offset*0.8, abs_tol)
+            line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
+            line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
+        else:
+            line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
+            line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
+            line = cls.reduce_by_length(line, offset*0.8, abs_tol)
+            line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
+        return line
+
+    @classmethod
+    def reduce_small_sharp_edges_by_two_step(cls, first: AdvLine, offset: float, abs_tol: float):
+        # Collapse by two length.
+        reduce_by_angle = False
+        while True:
+            is_collapsed = False
+
+            for line in first.lines_iter():
+                line_n = line.next
+                line_nn = line_n.next
+                if (line is line_n) or (line is line_nn):
+                    is_collapsed = False
+                    break
+
+                if (not line.is_reducible_angle()) and line_n.is_reducible_angle():
+                    if line.point_is_left(line_nn.b):
+                        tmp_line = AdvLine(line_nn.a.copy(), line_nn.b.copy(), 0)
+
+                        angle = line_n.angle_signed(tmp_line, 0.0)
+                        utils.rotate_2d([tmp_line.b], -angle, tmp_line.a)  # Rotate `line_nn` like `line_n`.
+
+                        isect = line.isect_with_prolongation(tmp_line, offset, 0.8)
+
+                        if isect:
+                            line.collapse_to_next()
+                            line.bna = isect
+                            first = line
+                            is_collapsed = True
+                            reduce_by_angle = True
+                            break
+
+            if not is_collapsed:
+                break
+        if reduce_by_angle:
+            first = cls.reduce_by_angle(first, abs_tol)
+        return first
+
+    @classmethod
+    def reduce_by_bidirectional_length(cls, first: AdvLine, offset: float, abs_tol: float):
+        # Collapse by two length.
+        reduce_by_angle = False
+        while True:
+            is_collapsed = False
+
+            for line in first.lines_iter():
+                line_n = line.next
+                if line is line_n:
+                    # is_collapsed = False
+                    break
+
+                if line.is_reducible_angle():
+                    if line.length <= offset and line_n.length <= offset:
+                        line_nn = line_n.next
+                        if line_nn.length <= offset and line_nn.is_reducible_angle():
+                            mid_value = line_nn.a.lerp(line_nn.b, 0.5)
+                            line.collapse_to_next()
+                            line.b[:] = mid_value
+                            line.next.a[:] = mid_value
+                        else:
+                            line.collapse_to_next()
+                        first = line
+                        is_collapsed = True
+                        reduce_by_angle = True
+                        break
+
+            if not is_collapsed:
+                break
+
+        if reduce_by_angle:
+            first = cls.reduce_by_angle(first, abs_tol)
+
+        return first
+
+    @classmethod
+    def reduce_by_length(cls, first: AdvLine, offset: float, abs_tol: float):
+        # Collapse by single length.
+        if first is first.next:
+            return first
+
+        reduce_by_angle = False
+        while True:
+            is_collapsed = False
+
+            for line in first.lines_iter():
+                # TODO: Reduce length like in two endpoints, with intersects.
+                if line.is_reducible_angle():  # TODO: Add prolongate isect, if line.next.is_reducible_angle() and not `is_outer`
+                    line_n = line.next
+                    if line_n.length <= offset:
+
+
+                        # If collapse edges is simply applied here, it may collapse multiple times and create an unattractive bevel on the inner segments.
+                        #  If subsequent edges are subject to this kind of collapse, first try shortening them.
+                        line_nn = line_n.next
+                        if line.length > offset and (line_nn is not line):
+                            if line_nn.length <= offset:
+                                line_nnn = line_nn.next
+                                if (line_nnn.length <= offset) and (line_nnn is not line):
+                                    isect = line_n.isect_with_prolongation(line_nnn, offset, 2.0)
+
+                                    # Collapse with isect or simple collapse.
+                                    line_n.collapse_to_next()
+                                    if isect:
+                                        line_n.bna = isect
+                                else:
+                                    # Simple collapse.
+                                    line_n.collapse_to_next()
+
+                                first = line
+                                is_collapsed = True
+                                reduce_by_angle = True
+                                break
+                            # If `line_nn` is long, then collapse by angle
+                            elif not line_n.is_reducible_angle():
+                                angle = line_n.angle(line_nn, 0.0)
+                                if angle <= math.radians(20):
+
+                                    isect = line.isect_with_prolongation(line_nn, offset)
+                                    if isect:
+                                        line.collapse_to_next()
+                                        line.bna = isect
+
+                                        first = line
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+                                    elif angle <= math.radians(5):
+                                        line.collapse_to_next()
+
+                                        first = line
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+
+                        if line is line_n:
+                            return line
+
+                        line.collapse_to_next()
+
+                        if line is line_n.next:
+                            return line
+
+                        first = line.next  # Replace with valid
+                        is_collapsed = True
+                        reduce_by_angle = True
+                        break
+
+            if not is_collapsed:
+                break
+
+        if reduce_by_angle:  # TODO: Optimize reduce by angle, use single angle reducer instantly after collapse.
+            first = cls.reduce_by_angle(first, abs_tol)
+
+        return first
+
+    @staticmethod
+    def reduce_by_angle(first: AdvLine, abs_tol: float):
+        while True:
+            is_collapsed = False
+
+            for line in first.lines_iter():
+                if line is line.next:
+                    break
+
+                angle = line.angle_signed(line.next, 0.0)
+                if math.isclose(angle, 0.0, abs_tol=abs_tol):
+                    line.collapse_to_next()
+                    first = line  # Replace with valid
+                    is_collapsed = True
+                    break
+
+            if not is_collapsed:
+                break
+
+        return first
+
+    @classmethod
+    def reduce_by_endpoints_distance(cls, first: AdvLine, offset: float, abs_tol: float):
+        reduce_by_angle = False
+        while True:
+            is_collapsed = False
+
+            for line in first.lines_iter():
+                line_n = line.next
+                if line_n.is_reducible_angle():
+                    line_nn = line_n.next
+                    if (line_n.a - line_nn.b).length <= offset:
+                        if line_n is line_nn:
+                            break
+
+                        # A simple collapse can significantly alter the topology.
+                        # First, check for intersections with the next two edges to achieve more stable results.
+                        if not line.is_reducible_angle():
+                            # Isect with line.next.next
+                            if line is not line_nn:
+                                isect = line.isect_with_first_prolongation(line_nn, offset)
+                                if isect:
+                                    line.collapse_to_next()
+                                    line.bna = isect
+
+                                    # Collapse small length.
+                                    first = line.next
+                                    if (first.is_reducible_angle()
+                                            and (first is not first.next)
+                                            and (first.length <= offset)):
+                                        first.collapse_to_next()
+
+                                    is_collapsed = True
+                                    reduce_by_angle = True
+                                    break
+
+                                # Isect with line.next.next.next. Remove two edges.
+                                line_nnn = line_nn.next
+                                if line is not line_nnn:
+                                    isect = line.isect_with_first_prolongation(line_nnn, offset)
+                                    if isect:
+                                        # assert not line.point_is_left(line_nnn.b)  # Impossible cases?
+                                        # assert not line.isect_with_first_prolongation(line_nn, offset)
+                                        line.collapse_to_next()
+                                        line.collapse_to_next()
+                                        line.bna = isect
+
+                                        # Collapse small length.
+                                        first = line.next
+                                        if (first.is_reducible_angle()
+                                                and (first is not first.next)
+                                                and (first.length <= offset)):
+                                            first.collapse_to_next()
+
+                                        is_collapsed = True
+                                        reduce_by_angle = True
+                                        break
+
+                        line_n.collapse_to_next()
+                        first = line_n  # Replace with valid.
+                        is_collapsed = True
+                        reduce_by_angle = True
+                        break
+
+            if not is_collapsed:
+                break
+
+        if reduce_by_angle:
+            first = cls.reduce_by_angle(first, abs_tol)
+        return first
+
+    @classmethod
+    def final_clip_from_offset_lines(cls, lead_line: AdvLine, offset: float, is_outer: bool, seg_signed_area_uv: float):
+        has_potential_self_isect = False
+        for line in lead_line.lines_iter():
+            isect = line.isect_with_prolongation(line.next, offset)
+            if isect:
+                line.bna = isect
+            elif not has_potential_self_isect:
+                if line.is_reducible_angle():
+                    has_potential_self_isect = True
+
+        if not has_potential_self_isect:
+            return lead_line
+
+        if math.isclose(seg_signed_area_uv, 0, abs_tol=0.00001):
+            return lead_line
+
+        lead_line = max(lead_line.lines_iter(), key=lambda l: l.length)
+
+        size = len(lead_line)
+        while True:
+            is_collapsed = False
+            for first_line in lead_line.lines_iter():
+                if first_line.flag:
+                    continue
+
+                first_line_n = first_line.next
+                next_lines = []
+                to_break = False
+
+                max_steps = min(size-4 if is_outer else size-2, 10)
+                max_steps = max(0, max_steps)
+                for isect_line in itertools.islice(first_line.lines_iter(), max_steps):
+                    if isect_line is first_line:
+                        continue
+                    next_lines.append(isect_line)
+                    if isect_line is first_line_n :
+                        continue
+
+                    # Full iterated, break.
+                    if isect_line.next is first_line:
+                        break
+
+                    isect = first_line.isect(isect_line)
+                    if isect:
+
+                        points_a = [isect, first_line.b]
+                        for inner_line in next_lines:
+                            points_a.append(inner_line.a)
+                            points_a.append(inner_line.b)
+                        points_a.pop()
+
+                        # Check the intersection 1–2 steps ahead. If the segment has a positive signed area, remove the corresponding parts.
+                        # Intersections alone are not sufficient for removal without checking the signed area, as they may represent valid segments.
+                        # Intersections are still needed for users, for visual analysis.
+                        signed_area = utils.calc_signed_area_uv_from_points_unnormalized(points_a)
+
+                        if signed_area >= 0:
+                            for _ in range(len(next_lines)-1):
+                                size -= 1
+                                first_line.collapse_to_next()
+                            first_line.bna = isect
+
+                            first_line.next.flag = 1
+                            lead_line = first_line.next.next
+                        else:
+                            lead_line = lead_line.next
+                        is_collapsed = True
+                        to_break = True
+                        break
+
+                first_line.flag = 1
+                if to_break:
+                    break
+
+            if not is_collapsed:
+                break
+        return lead_line
+
+    @staticmethod
+    def fill_lines_and_tris_from_segment(line: AdvLine, points: list[Vector], lines_: list[Vector], tris: list[Vector], aspect: float):
+        if aspect != 1.0:
+            aspect_mul = Vector((1.0 / aspect, 1.0))
+            for l in line.lines_iter():
+                l.a *= aspect_mul
+                l.b *= aspect_mul
+
+        for l in line.lines_iter():
+            a = l.a
+            b = l.b
+            lines_.append(a)
+            lines_.append(b)
+
+            # Non-linked case.
+            c = l.next.a
+            if b != c:
+
+                lines_.append(b)
+                lines_.append(c)
+
+                tris.append(b)
+                tris.append(points[l.next.idx])
+                tris.append(c)
+
+            if l.idx + 1 == l.next.idx:
+                # Add quad.
+                c = points[l.idx]
+                d = points[l.next.idx]
+
+                tris.append(c)
+                tris.append(b)
+                tris.append(a)
+
+                tris.append(c)
+                tris.append(d)
+                tris.append(b)
+            elif l.idx < l.next.idx:
+                points_slice = points[l.idx:l.next.idx + 1]
+                points_slice.insert(0, a)
+                points_slice.append(b)
+                polyfill_add_to_buffer_2d(points_slice, tris)
+            else:
+                if l.next.idx == 0 and l.idx == len(points)-1:
+                    # Add quad.
+                    c = points[l.idx]
+                    d = points[l.next.idx]
+
+                    tris.append(c)
+                    tris.append(b)
+                    tris.append(a)
+
+                    tris.append(c)
+                    tris.append(d)
+                    tris.append(b)
+                else:
+                    points_slice = [a] + points[l.idx:] + points[:l.next.idx + 1] + [b]
+                    polyfill_add_to_buffer_2d(points_slice, tris)
