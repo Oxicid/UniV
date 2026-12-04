@@ -23,11 +23,13 @@ def polyfill_add_to_buffer_2d(points, tris):
 
 class AdvLine:
     def __init__(self, a: Vector, b: Vector, idx: int):
+        self.next = self
+        self.prev = self
+
         self.a = a
         self.b = b
         self.idx = idx
         self.flag = 0
-        self.next = self
 
     def angle(self, other, fallback: float) -> float:
         return self.vec.angle(other.vec, fallback)
@@ -80,10 +82,37 @@ class AdvLine:
         nxt = self.next
         assert self is not nxt
         self.b = nxt.b
+
         self.next = nxt.next
+        self.next.prev = self
 
         # Helping GC?
         nxt.next = None
+        nxt.prev = None
+
+    def collapse_to_prev(self):
+        prev = self.prev
+        assert self is not prev
+        self.a = prev.a
+
+        self.prev = prev.prev
+        self.prev.next = self
+
+        # Helping GC?
+        prev.next = None
+        prev.prev = None
+
+    def collapse_to_next_with_bna(self, co: Vector):
+        nxt = self.next
+        assert self is not nxt
+        self.b = co.copy()
+
+        self.next = nxt.next
+        self.next.prev = self
+        self.next.a = co.copy()
+
+        nxt.next = None
+        nxt.prev = None
 
     @property
     def is_valid(self):
@@ -118,6 +147,14 @@ class AdvLine:
                 if self is self.next:
                     return
                 self.collapse_to_next()
+            else:
+                break
+
+        while True:
+            if isclose(vec.angle(self.prev.vec, 0.0), 0.0, abs_tol=abs_tol):
+                if self is self.prev:
+                    return
+                self.collapse_to_prev()
             else:
                 return
 
@@ -309,8 +346,9 @@ class Padding2D:
             adv_lines = (AdvLine(a.copy(), b.copy(), i) for i, (a, b) in enumerate(utils.splitshift(circular_points)))
 
         next_line: AdvLine | None = None
-        for curr_line, next_line in utils.splitshift(adv_lines):
-            curr_line.next = next_line
+        for prev_line, next_line in utils.splitshift(adv_lines):
+            prev_line.next = next_line
+            next_line.prev = prev_line
 
         return next_line, is_outer, seg_signed_area_uv, circular_points
 
@@ -355,8 +393,7 @@ class Padding2D:
                             if (line is line.next) or (line is line.next.next):
                                 return line
 
-                            line.collapse_to_next()
-                            line.bna = isect
+                            line.collapse_to_next_with_bna(isect)
                             line.reduce_by_angle_until_break(abs_tol)
 
                             first = line
@@ -385,8 +422,7 @@ class Padding2D:
                         line_nn = line_n.next
                         if line_nn.length <= offset and line_nn.is_reducible_angle():
                             mid_value = line_nn.a.lerp(line_nn.b, 0.5)
-                            line.collapse_to_next()
-                            line.bna = mid_value
+                            line.collapse_to_next_with_bna(mid_value)
                         else:
                             line.collapse_to_next()
                         line.reduce_by_angle_until_break(abs_tol)
@@ -427,9 +463,10 @@ class Padding2D:
                                     isect = line_n.isect_with_prolongation(line_nnn, offset, 2.0)
 
                                     # Collapse with isect or simple collapse.
-                                    line_n.collapse_to_next()
                                     if isect:
-                                        line_n.bna = isect
+                                        line_n.collapse_to_next_with_bna(isect)
+                                    else:
+                                        line_n.collapse_to_next()
                                 else:
                                     # Simple collapse.
                                     line_n.collapse_to_next()
@@ -445,8 +482,7 @@ class Padding2D:
 
                                     isect = line.isect_with_prolongation(line_nn, offset)
                                     if isect:
-                                        line.collapse_to_next()
-                                        line.bna = isect
+                                        line.collapse_to_next_with_bna(isect)
                                         line.reduce_by_angle_until_break(abs_tol)
 
                                         first = line
@@ -497,8 +533,7 @@ class Padding2D:
                             if line is not line_nn:
                                 isect = line.isect_with_first_prolongation(line_nn, offset)
                                 if isect:
-                                    line.collapse_to_next()
-                                    line.bna = isect
+                                    line.collapse_to_next_with_bna(isect)
                                     line.reduce_by_angle_until_break(abs_tol)
 
                                     # Collapse small length.
@@ -519,8 +554,7 @@ class Padding2D:
                                         # assert not line.point_is_left(line_nnn.b)  # Impossible cases?
                                         # assert not line.isect_with_first_prolongation(line_nn, offset)
                                         line.collapse_to_next()
-                                        line.collapse_to_next()
-                                        line.bna = isect
+                                        line.collapse_to_next_with_bna(isect)
                                         line.reduce_by_angle_until_break(abs_tol)
 
                                         # Collapse small length.
