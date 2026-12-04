@@ -111,6 +111,16 @@ class AdvLine:
     def is_reducible_angle(self):
         return self.vec.angle_signed(self.next.vec, 0.0) > 0.0
 
+    def reduce_by_angle_until_break(self, abs_tol: float):
+        vec = self.vec
+        while True:
+            if isclose(vec.angle(self.next.vec, 0.0), 0.0, abs_tol=abs_tol):
+                if self is self.next:
+                    return
+                self.collapse_to_next()
+            else:
+                return
+
     def size_greater_then(self, v: int):
         return any(i > v for i, _ in enumerate(self.lines_iter(), start=1))
 
@@ -308,32 +318,31 @@ class Padding2D:
     def reduce(cls, line: AdvLine, offset: float, abs_tol: float, is_outer: bool, offs_mult: float) -> AdvLine:
         if not is_outer:
             offset *= offs_mult
-            line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
+            line = cls.reduce_by_two_length(line, offset, abs_tol)
             line = cls.reduce_by_length(line, offset*0.8, abs_tol)
             line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
             line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
         else:
-            line = cls.reduce_by_bidirectional_length(line, offset, abs_tol)
+            line = cls.reduce_by_two_length(line, offset, abs_tol)
             line = cls.reduce_small_sharp_edges_by_two_step(line, offset, abs_tol)
             line = cls.reduce_by_length(line, offset*0.8, abs_tol)
             line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
         return line
 
+
     @classmethod
     def reduce_small_sharp_edges_by_two_step(cls, first: AdvLine, offset: float, abs_tol: float):
-        # Collapse by two length.
-        reduce_by_angle = False
+        if first is first.next or first is first.next.next:
+            return first
+
         while True:
             is_collapsed = False
 
             for line in first.lines_iter():
                 line_n = line.next
-                line_nn = line_n.next
-                if (line is line_n) or (line is line_nn):
-                    is_collapsed = False
-                    break
 
                 if (not line.is_reducible_angle()) and line_n.is_reducible_angle():
+                    line_nn = line_n.next
                     if line.point_is_left(line_nn.b):
                         tmp_line = AdvLine(line_nn.a.copy(), line_nn.b.copy(), 0)
 
@@ -343,23 +352,25 @@ class Padding2D:
                         isect = line.isect_with_prolongation(tmp_line, offset, 0.8)
 
                         if isect:
+                            if (line is line.next) or (line is line.next.next):
+                                return line
+
                             line.collapse_to_next()
                             line.bna = isect
+                            line.reduce_by_angle_until_break(abs_tol)
+
                             first = line
                             is_collapsed = True
-                            reduce_by_angle = True
                             break
 
             if not is_collapsed:
-                break
-        if reduce_by_angle:
-            first = cls.reduce_by_angle(first, abs_tol)
-        return first
+                return first
 
     @classmethod
-    def reduce_by_bidirectional_length(cls, first: AdvLine, offset: float, abs_tol: float):
-        # Collapse by two length.
-        reduce_by_angle = False
+    def reduce_by_two_length(cls, first: AdvLine, offset: float, abs_tol: float):
+        if first is first.next:
+            return first
+
         while True:
             is_collapsed = False
 
@@ -375,22 +386,20 @@ class Padding2D:
                         if line_nn.length <= offset and line_nn.is_reducible_angle():
                             mid_value = line_nn.a.lerp(line_nn.b, 0.5)
                             line.collapse_to_next()
-                            line.b[:] = mid_value
-                            line.next.a[:] = mid_value
+                            line.bna = mid_value
                         else:
                             line.collapse_to_next()
+                        line.reduce_by_angle_until_break(abs_tol)
+
+                        if line is line.next:
+                            return line
+
                         first = line
                         is_collapsed = True
-                        reduce_by_angle = True
                         break
 
             if not is_collapsed:
-                break
-
-        if reduce_by_angle:
-            first = cls.reduce_by_angle(first, abs_tol)
-
-        return first
+                return first
 
     @classmethod
     def reduce_by_length(cls, first: AdvLine, offset: float, abs_tol: float):
@@ -398,7 +407,6 @@ class Padding2D:
         if first is first.next:
             return first
 
-        reduce_by_angle = False
         while True:
             is_collapsed = False
 
@@ -425,10 +433,10 @@ class Padding2D:
                                 else:
                                     # Simple collapse.
                                     line_n.collapse_to_next()
+                                line.reduce_by_angle_until_break(abs_tol)
 
                                 first = line
                                 is_collapsed = True
-                                reduce_by_angle = True
                                 break
                             # If `line_nn` is long, then collapse by angle
                             elif not line_n.is_reducible_angle():
@@ -439,64 +447,38 @@ class Padding2D:
                                     if isect:
                                         line.collapse_to_next()
                                         line.bna = isect
+                                        line.reduce_by_angle_until_break(abs_tol)
 
                                         first = line
                                         is_collapsed = True
-                                        reduce_by_angle = True
                                         break
                                     elif angle <= math.radians(5):
                                         line.collapse_to_next()
+                                        line.reduce_by_angle_until_break(abs_tol)
 
                                         first = line
                                         is_collapsed = True
-                                        reduce_by_angle = True
                                         break
 
                         if line is line_n:
                             return line
 
                         line.collapse_to_next()
+                        line.reduce_by_angle_until_break(abs_tol)
 
                         if line is line_n.next:
                             return line
 
                         first = line.next  # Replace with valid
                         is_collapsed = True
-                        reduce_by_angle = True
                         break
 
             if not is_collapsed:
-                break
+                return first
 
-        if reduce_by_angle:  # TODO: Optimize reduce by angle, use single angle reducer instantly after collapse.
-            first = cls.reduce_by_angle(first, abs_tol)
-
-        return first
-
-    @staticmethod
-    def reduce_by_angle(first: AdvLine, abs_tol: float):
-        while True:
-            is_collapsed = False
-
-            for line in first.lines_iter():
-                if line is line.next:
-                    break
-
-                angle = line.angle_signed(line.next, 0.0)
-                if math.isclose(angle, 0.0, abs_tol=abs_tol):
-                    line.collapse_to_next()
-                    first = line  # Replace with valid
-                    is_collapsed = True
-                    break
-
-            if not is_collapsed:
-                break
-
-        return first
 
     @classmethod
     def reduce_by_endpoints_distance(cls, first: AdvLine, offset: float, abs_tol: float):
-        reduce_by_angle = False
         while True:
             is_collapsed = False
 
@@ -517,6 +499,7 @@ class Padding2D:
                                 if isect:
                                     line.collapse_to_next()
                                     line.bna = isect
+                                    line.reduce_by_angle_until_break(abs_tol)
 
                                     # Collapse small length.
                                     first = line.next
@@ -524,9 +507,8 @@ class Padding2D:
                                             and (first is not first.next)
                                             and (first.length <= offset)):
                                         first.collapse_to_next()
-
+                                        first.reduce_by_angle_until_break(abs_tol)
                                     is_collapsed = True
-                                    reduce_by_angle = True
                                     break
 
                                 # Isect with line.next.next.next. Remove two edges.
@@ -539,6 +521,7 @@ class Padding2D:
                                         line.collapse_to_next()
                                         line.collapse_to_next()
                                         line.bna = isect
+                                        line.reduce_by_angle_until_break(abs_tol)
 
                                         # Collapse small length.
                                         first = line.next
@@ -546,23 +529,20 @@ class Padding2D:
                                                 and (first is not first.next)
                                                 and (first.length <= offset)):
                                             first.collapse_to_next()
-
+                                            first.reduce_by_angle_until_break(abs_tol)
                                         is_collapsed = True
-                                        reduce_by_angle = True
+
                                         break
 
                         line_n.collapse_to_next()
-                        first = line_n  # Replace with valid.
+                        line_n.reduce_by_angle_until_break(abs_tol)
+
+                        first = line_n
                         is_collapsed = True
-                        reduce_by_angle = True
                         break
 
             if not is_collapsed:
-                break
-
-        if reduce_by_angle:
-            first = cls.reduce_by_angle(first, abs_tol)
-        return first
+                return first
 
     @classmethod
     def final_clip_from_offset_lines(cls, lead_line: AdvLine, offset: float, is_outer: bool, seg_signed_area_uv: float):
