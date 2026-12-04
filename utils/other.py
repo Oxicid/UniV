@@ -7,7 +7,7 @@ import blf
 import typing
 import contextlib
 from mathutils import Vector
-from itertools import groupby
+from itertools import groupby, pairwise
 
 
 def get_aspect_ratio(umesh=None) -> float:
@@ -314,6 +314,11 @@ def splitshift(seq: typing.Iterable[T]):
         curr_elem = next_elem
 
     yield next_elem, start_elem
+
+def splitshift_fast(seq: list):
+    if len(seq) >= 2:
+        yield from pairwise(seq)
+        yield seq[-1], seq[0]
 
 def load_lib(
     lib_name: str,

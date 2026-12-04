@@ -106,11 +106,11 @@ def calc_signed_area_uv_from_points_unnormalized(points) -> float:
 def calc_signed_face_area_uv(f, uv) -> float:
     area = 0.0
     corners = f.loops
-    first_crn_co = corners[-1][uv].uv
+    prev_uv_co = corners[-1][uv].uv
     for crn in corners:
-        next_crn_co = crn[uv].uv
-        area += first_crn_co.cross(next_crn_co)
-        first_crn_co = next_crn_co
+        next_uv_co = crn[uv].uv
+        area += prev_uv_co.cross(next_uv_co)
+        prev_uv_co = next_uv_co
     return area * 0.5
 
 
