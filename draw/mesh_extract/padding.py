@@ -80,6 +80,10 @@ class AdvLine:
     def isect_with_first_prolongation(self, other, offset: float, multiplayer: float=2.0):
         return intersect_line_line_2d(self.a, self.b + (self.vec * (offset * multiplayer)), other.a, other.b)
 
+    def isect_with_second_prolongation(self, other, offset: float, multiplayer: float=2.0):
+        offset *= multiplayer
+        return intersect_line_line_2d(self.a, self.b, other.a - (other.vec * offset), other.b)
+
     def isect(self, other):
         return intersect_line_line_2d(self.a, self.b, other.a, other.b)
 
@@ -392,18 +396,13 @@ class Padding2D:
 
     @classmethod
     def reduce(cls, line: AdvLine, offset: float, abs_tol: float, is_outer: bool, is_flipped: bool, offs_mult: float) -> AdvLine:
-        if is_outer:
-            # offset *= 1.2
-            line = cls.reduce_by_two_length(line, offset, abs_tol)
-            line = cls.reduce_small_sharp_edges_by_two_step(line, offset, is_flipped, abs_tol)
-            line = cls.reduce_by_length(line, offset*0.8, abs_tol)
-            line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
-        else:
+        if not is_outer:
             offset *= offs_mult
-            line = cls.reduce_by_two_length(line, offset, abs_tol)
-            line = cls.reduce_by_length(line, offset*0.8, abs_tol)
-            line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
-            line = cls.reduce_small_sharp_edges_by_two_step(line, offset, is_flipped, abs_tol)
+
+        line = cls.reduce_by_two_length(line, offset, abs_tol)
+        line = cls.reduce_small_sharp_edges_by_two_step(line, offset, is_flipped, abs_tol)
+        line = cls.reduce_by_length(line, offset*0.8, abs_tol)
+        line = cls.reduce_by_endpoints_distance(line, offset, abs_tol)
         return line
 
 
@@ -445,9 +444,9 @@ class Padding2D:
                         utils.rotate_2d([tmp_l3.b], -angle, tmp_l3.a)  # Rotate `l3` like `l2`.
                         tmp_l3.update_vec()
 
-                        isect = l1.isect_with_prolongation(tmp_l3, offset, 1.5)
+                        isect = l1.isect_with_prolongation(tmp_l3, offset, 2.0)
                         if isect:
-                            if (l1 is l2) or (l1 is l3):
+                            if l1 is l3:
                                 return l1
 
                             l1.collapse_to_next_with_bna(isect)
@@ -457,17 +456,120 @@ class Padding2D:
                             is_collapsed = True
                             break
 
-                    # isect = l1.isect_with_prolongation(l3, offset, 2)
-                    # if isect:
-                    #     if (l1 is l2) or (l1 is l3):
-                    #         return l1
-                    #
-                    #     l2.collapse_to_next()
-                    #
-                    #     first = l1
-                    #     is_collapsed = True
-                    #     break
-            # TODO: Add 3 steps (not reduce)(reduce)(not reduce). And isect (l1 with l4) (l2 with l4)
+                        # Intersect with `l1` with `l4`.
+                        #
+                        #              l4
+                        #  * ------------------------
+                        #    \  l3   *
+                        #      \     ^
+                        #        *
+                        #          \   l2
+                        #            *
+                        #            |
+                        #            |
+                        #            |  l1
+                        #            |
+                        #            |
+
+                        l4 = l3.next
+                        isect = l1.isect_with_first_prolongation(l4, offset, 2.0)
+                        if isect:
+                            if (l1 is l3) or (l1 is l4):
+                                return l1
+
+                            l1.collapse_to_next_simple()
+                            l1.collapse_to_next_with_bna(isect)
+
+                            first = l1
+                            is_collapsed = True
+                            break
+
+                    else:
+
+                        # Intersect with `l1` with `l3`.
+                        #
+                        #              l3
+                        #   * --------------------* l3.b
+                        #    \       *
+                        #      \     ^
+                        #        \
+                        #          \   l2
+                        #            *
+                        #            |
+                        #            |
+                        #            |  l1
+                        #            |
+                        #            |
+
+                        isect = l1.isect_with_first_prolongation(l3, offset, 2.0)
+                        if isect:
+                            if l1 is l3:
+                                return l1
+
+                            l1.collapse_to_next_with_bna(isect)
+
+                            first = l1
+                            is_collapsed = True
+                            break
+
+                        # Intersect `l1` to `l4`.
+                        #
+                        #        * --------------------*
+                        #      /     *   l4
+                        #    /  l3   ^
+                        #   *
+                        #    \
+                        #      \
+                        #        \   l2
+                        #          \
+                        #           *
+                        #           |
+                        #           |
+                        #           |  l1
+                        #           |
+                        #           |
+
+                        l4 = l3.next
+                        isect = l1.isect_with_first_prolongation(l4, offset, 1.5)
+                        if isect:
+                            if (l1 is l3) or (l1 is l4) :
+                                return l1
+
+                            l1.collapse_to_next_simple()
+                            l1.collapse_to_next_with_bna(isect)
+                            first = l1
+                            is_collapsed = True
+                            break
+
+                        # Intersect `l4` to `l2`.
+                        #
+                        #   |
+                        #   |  l1
+                        #   |
+                        #   *
+                        #    \     l2
+                        #      \
+                        #     *  \
+                        #     ^    *
+                        #        /
+                        #      /   l3
+                        #     *
+                        #     |
+                        #     |  l4
+                        #     |
+                        #
+
+                        if not l3.is_reducible_angle:
+                            isect = l2.isect_with_second_prolongation(l4, offset, 2.0)
+                            if isect:
+                                if (l1 is l3) or (l1 is l4):
+                                    return l1
+
+                                l2.collapse_to_next_with_bna(isect)
+                                first = l1
+                                is_collapsed = True
+                                break
+
             if not is_collapsed:
                 return first
 
@@ -479,24 +581,26 @@ class Padding2D:
         while True:
             is_collapsed = False
 
-            for line in first.lines_iter():
-                if line.is_reducible_angle:
-                    if line.length <= offset and line.next.length <= offset:
+            for l1 in first.lines_iter():
+                if l1.is_reducible_angle:
+                    if l1.length <= offset:
+                        l2 = l1.next
+                        if l2.length <= offset:
 
-                        line_nn = line.next.next
-                        if line_nn.is_reducible_angle and line_nn.length <= offset:
-                            mid_value = line_nn.a.lerp(line_nn.b, 0.5)
-                            line.collapse_to_next_with_bna(mid_value)
-                        else:
-                            line.collapse_to_next()
-                        line.reduce_by_angle_until_break(abs_tol)
+                            l3 = l2.next
+                            if l3.is_reducible_angle and l3.length <= offset:
+                                mid_value = l3.a.lerp(l3.b, 0.5)
+                                l1.collapse_to_next_with_bna(mid_value)
+                            else:
+                                l1.collapse_to_next()
+                            l1.reduce_by_angle_until_break(abs_tol)
 
-                        if line is line.next:
-                            return line
+                            if l1 is l1.next:
+                                return l1
 
-                        first = line
-                        is_collapsed = True
-                        break
+                            first = l1.next
+                            is_collapsed = True
+                            break
 
             if not is_collapsed:
                 return first
