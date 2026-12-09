@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
 project(univ_fastapi)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 
 # set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
@@ -26,6 +26,22 @@ endif()
 add_library(univ_fastapi SHARED
     univ_fastapi.cpp
 
+	${CMAKE_SOURCE_DIR}/utypes/umesh.cc
+	${CMAKE_SOURCE_DIR}/utypes/bbox.cc
+	${CMAKE_SOURCE_DIR}/utypes/segment.cc
+	${CMAKE_SOURCE_DIR}/utypes/solver.cc
+	
+	${CMAKE_SOURCE_DIR}/utils/umath.cc
+	${CMAKE_SOURCE_DIR}/utils/bm_tag.cc
+	${CMAKE_SOURCE_DIR}/utils/bm_walk.cc
+
+	
+	${CMAKE_SOURCE_DIR}/mesh_extract/seams.cc
+	${CMAKE_SOURCE_DIR}/mesh_extract/constraints.cc
+	${CMAKE_SOURCE_DIR}/mesh_extract/flips.cc
+	${CMAKE_SOURCE_DIR}/mesh_extract/padding.cc
+	
+	
 	${CMAKE_SOURCE_DIR}/override/customdata.cc
 	${CMAKE_SOURCE_DIR}/override/attribute.cc
 	${CMAKE_SOURCE_DIR}/override/bmesh_mesh.cc
@@ -75,6 +91,7 @@ add_library(univ_fastapi SHARED
 	${BLENLIB}/intern/math_solvers.cc
 	${BLENLIB}/intern/math_vector.cc
 	${BLENLIB}/intern/math_rotation_c.cc
+	${BLENLIB}/intern/math_matrix.cc
 	${BLENLIB}/intern/math_matrix_c.cc
 	${BLENLIB}/intern/math_geom.cc
 	
@@ -107,6 +124,9 @@ target_include_directories(univ_fastapi PRIVATE
 	${BMESH_DIR}
 	${INCLUDE_DIRS}
 	${CMAKE_SOURCE_DIR}/override
+	${CMAKE_SOURCE_DIR}/utypes
+	${CMAKE_SOURCE_DIR}/mesh_extract
+	${CMAKE_SOURCE_DIR}/utils
 	
 	# Min solver requirements
 	${LIB_BY_OS_FOLDER}/eigen/include/eigen3
@@ -156,12 +176,12 @@ if(MSVC)
         /GR        #
         /MP        # Multiprocessing compilation
 
-#        /Zi        # For debug symbols.
+       # /Zi        # For debug symbols.
 
     )
 
     target_link_options(univ_fastapi PRIVATE
-#        /DEBUG
+       # /DEBUG
         /LTCG      # linker optimization (must be used with /GL)
         /OPT:REF   # remove unused code
         /OPT:ICF   # function deduplication

@@ -361,7 +361,7 @@ class BBox:
         rot_matrix[0][1] = aspect * rot_matrix[0][1]
         rot_matrix[1][0] = rot_matrix[1][0] / aspect
 
-        corner = self.right_upper - center
+        corner = self.max - center
         corner_rot = corner @ rot_matrix
         corner_max = Vector((abs(corner_rot[0]), abs(corner_rot[1])))
 
@@ -527,8 +527,8 @@ class BBox:
         return any(
             (
                 ll_isect(s1, s2, self.left_bottom, self.left_upper),
-                ll_isect(s1, s2, self.left_upper, self.right_upper),
-                ll_isect(s1, s2, self.right_upper, self.right_bottom),
+                ll_isect(s1, s2, self.left_upper, self.max),
+                ll_isect(s1, s2, self.max, self.right_bottom),
                 ll_isect(s1, s2, self.right_bottom, self.left_bottom),
             )
         )  # fmr: skip
@@ -704,19 +704,19 @@ class BBox:
         return self.max_length / min_length
 
     def draw_data_verts(self):
-        return [self.left_bottom, self.left_upper, self.right_upper, self.right_bottom]
+        return [self.min, self.left_upper, self.max, self.right_bottom]
 
     def draw_data_lines(self):
-        lb = self.left_bottom
+        lb = self.min
         lu = self.left_upper
-        ru = self.right_upper
+        ru = self.max
         rb = self.right_bottom
         return [lb, lu, lu, ru, ru, rb, rb, lb]
 
     def draw_data_tris(self):
-        lb = self.left_bottom
+        lb = self.min
         lu = self.left_upper
-        ru = self.right_upper
+        ru = self.max
         rb = self.right_bottom
         return [lu, lb, rb, lu, rb, ru]
 

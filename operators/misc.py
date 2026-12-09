@@ -1141,10 +1141,10 @@ class UNIV_OT_UV_Layers_Manager(Operator):
 
                         if idx < active_layers_size:
                             preset.name = act_obj_uv_names[idx]
-                            preset.flag = not (act_obj_uv_names_tags & (1 << idx))
+                            preset.tag = not (act_obj_uv_names_tags & (1 << idx))
                         else:
                             preset.name = uv.name
-                            preset.flag = ALERT
+                            preset.tag = ALERT
 
                     if settings.uv_layers_active_idx >= uv_layers_size - 1:
                         settings.uv_layers_active_idx = uv_layers_size - 1  # clamp
@@ -1162,10 +1162,10 @@ class UNIV_OT_UV_Layers_Manager(Operator):
                                 preset = uv_presets[idx]
                             if idx < uv_layers_size:
                                 preset.name = act_obj_uv_names[idx]
-                                preset.flag = not (act_obj_uv_names_tags & (1 << idx))
+                                preset.tag = not (act_obj_uv_names_tags & (1 << idx))
                             else:
                                 preset.name = act_obj_uv_names[idx]
-                                preset.flag = ALERT
+                                preset.tag = ALERT
 
                         settings.uv_layers_active_render_idx = -1
                         if settings.uv_layers_active_idx > active_layers_size - 1:
@@ -1179,7 +1179,7 @@ class UNIV_OT_UV_Layers_Manager(Operator):
                             else:
                                 preset = uv_presets[idx]
                             preset.name = act_obj_uv_names[idx]
-                            preset.flag = ALERT
+                            preset.tag = ALERT
 
                         settings.uv_layers_active_idx = act_obj_uv_idx
                         settings.uv_layers_active_render_idx = -1
@@ -1192,7 +1192,7 @@ class UNIV_OT_UV_Layers_Manager(Operator):
                 else:
                     preset = uv_presets[idx]
                 preset.name = act_obj_uv_names[idx]
-                preset.flag = not (act_obj_uv_names_tags & (1 << idx))
+                preset.tag = not (act_obj_uv_names_tags & (1 << idx))
 
             settings.uv_layers_active_idx = act_obj_uv_idx
             settings.uv_layers_active_render_idx = act_obj_uv_render_idx
@@ -1207,7 +1207,7 @@ class UNIV_OT_UV_Layers_Manager(Operator):
                 for uv, _ in zip(uv_layers, range(8)):
                     preset = uv_presets.add()
                     preset.name = uv.name
-                    preset.flag = ALERT
+                    preset.tag = ALERT
 
                 settings.uv_layers_active_idx = 0
                 settings.uv_layers_active_render_idx = -1

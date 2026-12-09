@@ -529,17 +529,14 @@ class DrawCallPadding2D:
 
     @classmethod
     def init(cls, umesh: UMesh) -> "DrawCallPadding2D | None":
-        # if fastapi.FastAPI.lib:
-        #     try:
-        #         tris = fastapi.ExtractData.extract_flipped_2d_data(umesh)  # fmt: skip
-        #     except OSError:
-        #         # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
-        #         #  This needs to be fixed, or a custom arena implementation should be created.
-        #         tris = cls.extract_data(umesh)
-        # else:
-
-        tris, lines_ = mesh_extract.padding.Padding2D.extract_data(umesh,
-                                        utils.get_pad() / 2.0 if prefs().overlay_2d_is_half_padding else utils.get_pad())
+        pad = utils.get_pad() / 2.0 if prefs().overlay_2d_is_half_padding else utils.get_pad()
+        if fastapi.FastAPI.lib:
+            try:
+                tris, lines_ = fastapi.ExtractData.extract_padding_2d_data(umesh, pad)
+            except OSError:
+                tris, lines_ = mesh_extract.padding.Padding2D.extract_data(umesh, pad)
+        else:
+            tris, lines_ = mesh_extract.padding.Padding2D.extract_data(umesh, pad)
 
         if not len(tris):
             return None

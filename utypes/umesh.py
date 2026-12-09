@@ -42,6 +42,7 @@ class UMesh:
         self.other = utils.NoInit()
         self.aspect: float = 1.0
         self.sequence: list[BMFace | BMEdge | BMLoop] | list["AdvIsland"] | typing.Any = []  # noqa
+        self._c_umesh = None  # noqa
 
     def update(self, force=False):
         if not self.update_tag:
@@ -61,6 +62,17 @@ class UMesh:
         fake.aspect = self.aspect
         fake.bm = FakeBMesh(isl)
         return fake
+
+    @property
+    def c_umesh(self):
+        if self._c_umesh:
+            return self._c_umesh
+
+        from .. import btypes
+        c_bm = btypes.PyBMesh.from_address(id(self.bm)).bm
+        uv_offset = btypes.BPy_BMLayerItem.get_uv_offset(self.uv)
+        self._c_umesh = btypes.c_UMesh(c_bm, uv_offset, self.aspect, self.sync, self.sync_valid)
+        return self._c_umesh
 
     def free(self, force=False):
         if force or not self.is_edit_bm:

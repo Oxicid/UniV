@@ -5,7 +5,7 @@ import math
 import typing
 import mathutils
 import numpy as np
-from math import floor
+from math import floor, isclose
 from bl_math import lerp
 from mathutils import Vector
 from mathutils.geometry import intersect_point_line
@@ -73,15 +73,15 @@ def argmax(sequence: typing.Iterable, key: typing.Callable | None = None) -> int
 
 
 def vec_isclose(a, b, abs_tol: float = 0.00001):
-    return all(math.isclose(a1, b1, abs_tol=abs_tol) for a1, b1 in zip(a, b))
+    return all(isclose(a1, b1, abs_tol=abs_tol) for a1, b1 in zip(a, b))
 
 
 def vec_isclose_to_uniform(delta: Vector, abs_tol: float = 0.00001):
-    return all(math.isclose(component, 1.0, abs_tol=abs_tol) for component in delta)
+    return all(isclose(component, 1.0, abs_tol=abs_tol) for component in delta)
 
 
 def vec_isclose_to_zero(delta: Vector, abs_tol: float = 0.00001):
-    return all(math.isclose(component, 0.0, abs_tol=abs_tol) for component in delta)
+    return all(isclose(component, 0.0, abs_tol=abs_tol) for component in delta)
 
 
 def safe_divide(a: int | float, b: int | float) -> float:
@@ -393,7 +393,7 @@ def unit_conversion(value: float, from_type: UNITS_T, to_type: UNITS_T) -> float
     return value * UNIT_CONVERTION[from_type.lower()][0] * UNIT_CONVERTION[to_type.lower()][1]
 
 def rotate_2d(points, angle: float, pivot: Vector, aspect: float = 1.0) -> bool:
-    if math.isclose(angle, 0, abs_tol=0.0001):
+    if isclose(angle, 0, abs_tol=0.0001):
         return False
 
     if aspect != 1.0:

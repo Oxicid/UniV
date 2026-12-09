@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Oxicid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import bpy
+import bpy  # noqa
 import numpy as np
 import platform
 import ctypes
@@ -10,7 +10,7 @@ from .. import utypes
 from .. import utils
 from ctypes import c_int, c_float, c_double, c_void_p, c_bool, POINTER, byref
 
-EXPECTED_FASTAPI_VERSION = 6
+EXPECTED_FASTAPI_VERSION = 7
 
 
 class FastAPI:
@@ -19,7 +19,7 @@ class FastAPI:
 
     @classmethod
     def load(cls):
-        cls.lib = utils.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=True)
+        cls.lib = utils.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
             cls.close()
@@ -124,20 +124,16 @@ class FastAPI:
         lib = cls.lib
 
         # void UniV_extract_data_constraints2d(
-        #     BMesh *bm,
-        #     const int uv_offset,
+        #     UMesh *umesh,
         #     const int constr_offset,
-        #     const bool sync,
         #     float *arr_hv,
         #     float *arr_d,
         #     int *r_tot_v,
         #     int *r_tot_h)
         #     int *r_tot_d)
         lib.UniV_extract_data_constraints2d.argtypes = (
-            POINTER(btypes.CBMesh),
+            POINTER(btypes.c_UMesh),
             c_int,
-            c_int,
-            c_bool,
             POINTER(c_float),
             POINTER(c_float),
             POINTER(c_int),
@@ -147,44 +143,51 @@ class FastAPI:
         lib.UniV_extract_data_constraints2d.restype = None
 
         # int UniV_extract_data_seams2d(
-        #     BMesh *bm,
-        #     const int uv_layer,
-        #     const bool sync,
+        #     UMesh *umesh,
         #     float *r_array)
 
         lib.UniV_extract_data_seams2d.argtypes = (
-            POINTER(btypes.CBMesh),
-            c_int,
-            c_bool,
+            POINTER(btypes.c_UMesh),
             POINTER(c_float),
         )
         lib.UniV_extract_data_seams2d.restype = c_int
 
         # int UniV_extract_data_flipped2d(
-        #     BMesh *bm,
-        #     const int uv_offset,
-        #     const bool sync,
+        #     UMesh *umesh,
         #     float *r_array)
 
         lib.UniV_extract_data_flipped2d.argtypes = (
-            POINTER(btypes.CBMesh),
-            c_int,
-            c_bool,
+            POINTER(btypes.c_UMesh),
             POINTER(c_float),
         )
         lib.UniV_extract_data_flipped2d.restype = c_int
 
 
+        # void UniV_extract_data_padding2d(UMesh *umesh,
+        #                                  const float padding,
+        #                                  float2 *tris,
+        #                                  int *r_tris_size,
+        #                                  float2 *r_lines,
+        #                                  int *r_lines_size)
+
+        lib.UniV_extract_data_padding2d.argtypes = (
+            POINTER(btypes.c_UMesh),
+            c_float,
+            POINTER(c_float),
+            POINTER(c_int),
+            POINTER(c_float),
+            POINTER(c_int),
+        )
+        lib.UniV_extract_data_padding2d.restype = None
+
+
 class ExtractData:
     @staticmethod
     def extract_constraints_data(umesh: "utypes.UMesh", attr):
-
-        c_bm: btypes.CBMesh = btypes.PyBMesh.get_fields_from_pyobj(umesh.bm).bm
-
-        uv_offset = ExtractData.get_uv_offset(umesh.uv)
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
         constr_offset = ExtractData.get_constr_offset(umesh, attr)
 
-        max_data_shape = (c_bm.contents.totloop * 2, 2)
+        max_data_shape = (c_umesh.bm.contents.totloop * 2, 2)
         arr_hv = np.empty(max_data_shape, np.float32)
         arr_d = np.empty(max_data_shape, np.float32)
 
@@ -193,10 +196,8 @@ class ExtractData:
         tot_d_coords = c_int()
 
         FastAPI.lib.UniV_extract_data_constraints2d(
-            c_bm,
-            uv_offset,
+            byref(c_umesh),
             constr_offset,
-            umesh.sync,
             arr_hv.ctypes.data_as(POINTER(c_float)),
             arr_d.ctypes.data_as(POINTER(c_float)),
             byref(tot_v_coords),
@@ -213,71 +214,74 @@ class ExtractData:
 
     @staticmethod
     def extract_flipped_2d_data(umesh: "utypes.UMesh"):
-        c_bm: btypes.CBMesh = btypes.PyBMesh.get_fields_from_pyobj(umesh.bm).bm
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
         total_tris = utils.poly_to_tri_count(len(umesh.bm.faces), umesh.total_corners)
-        uv_offset = ExtractData.get_uv_offset(umesh.uv)
         arr = np.empty((total_tris*3, 2), np.float32)
 
-
-        tot_tris = FastAPI.lib.UniV_extract_data_flipped2d(c_bm, uv_offset, umesh.sync, arr.ctypes.data_as(POINTER(c_float)) )
-
+        tot_tris = FastAPI.lib.UniV_extract_data_flipped2d(byref(c_umesh), arr.ctypes.data_as(POINTER(c_float)) )
         return arr[: tot_tris*3] if tot_tris else []
 
     @staticmethod
-    def extract_seams_data(umesh: "utypes.UMesh"):
-        c_bm: btypes.PyBMesh = btypes.PyBMesh.get_fields_from_pyobj(umesh.bm).bm
+    def extract_padding_2d_data(umesh: "utypes.UMesh", pad: float):
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
+        total_tris = utils.poly_to_tri_count(len(umesh.bm.faces), umesh.total_corners)
 
-        total_corners = c_bm.contents.totloop
-        uv_offset = ExtractData.get_uv_offset(umesh.uv)
+        # Each triangle can have 3 lines, the same number of connecting lines, and each line requires 2 points.
+        max_lines = ((total_tris * 3)  # Max triangle lines.
+                     + (total_tris * 3))  # Max filler lines
+        max_lines *= 2  # Line points.
+
+
+        # Each triangle can have 6 triangles, as well as 3 triangles to fill in,
+        # and each triangle requires 3 points.
+        max_tris = ((total_tris * 6)  # Max tris for tris.
+                    + (total_tris * 3)) # Max filler tris.
+        max_tris *= 3 # Max paints for tris.
+
+        dims = 2
+
+        # Sometimes, on non-manifold edges with different face flips, more lines (and possibly triangles)
+        # are needed, but this is a very extreme case that, in theory, should never occur when using
+        # isects. Still, it’s worth keeping in mind.
+        max_lines *= 2
+        max_tris *= 2
+
+        lines = np.empty((max_lines, dims), np.float32)
+        tris = np.empty((max_tris, dims), np.float32)
+
+        r_tris_size = c_int()
+        r_lines_size = c_int()
+
+        FastAPI.lib.UniV_extract_data_padding2d(byref(c_umesh),
+                                                pad,
+                                                tris.ctypes.data_as(POINTER(c_float)),
+                                                byref(r_tris_size),
+                                                lines.ctypes.data_as(POINTER(c_float)),
+                                                byref(r_lines_size)
+
+                                                           )
+
+        # print(f"{r_tris_size = }")
+        # print(f"{r_lines_size = }")
+        return (
+            tris[: r_tris_size.value] if r_tris_size.value else [],
+            lines[: r_lines_size.value] if r_lines_size.value else [],
+        )
+
+    @staticmethod
+    def extract_seams_data(umesh: "utypes.UMesh"):
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
+        total_corners = c_umesh.bm.contents.totloop
 
         max_data_shape = (total_corners * 2, 2)
         r_array = np.empty(max_data_shape, np.float32)
 
         tot_coords = FastAPI.lib.UniV_extract_data_seams2d(
-            c_bm, uv_offset, umesh.sync, r_array.ctypes.data_as(POINTER(c_float))
+            byref(c_umesh), r_array.ctypes.data_as(POINTER(c_float))
         )
 
         return r_array[:tot_coords]
 
-    if bpy.app.version >= (3, 5, 0):
-
-        @staticmethod
-        def get_uv_offset(uv):
-            # CD_MLOOPUV = 16  # TODO: Implement for oldest version.
-            CD_PROP_FLOAT2 = 49
-            py_btype_uv_layer = btypes.BPy_BMLayerItem.get_fields_from_pyobj(uv)
-            n = py_btype_uv_layer.index
-            assert n >= 0
-
-            custom_data: btypes.CustomData = py_btype_uv_layer.bm.contents.ldata
-            i = custom_data.typemap[CD_PROP_FLOAT2]
-
-            if i != -1:
-                # If the value of n goes past the block of layers of the correct type, return -1.
-                if (i + n) < custom_data.totlayer:
-                    layer = custom_data.layers[i + n]
-                    if layer.type == CD_PROP_FLOAT2:
-                        return layer.offset
-
-            # all_layers_items = [custom_data.layers[ii].name for ii in range(int(custom_data.totlayer))]
-            raise IndexError(
-                f"Not found `CD_PROP_FLOAT2` layer at {i + n} index for {uv.name!r}, "
-                f"maybe CustomData, CustomDataLayer or BMesh fields is changed? "
-            )
-            return -1  # noqa
-
-    else:
-        # CustomData_get_offset
-        # https://projects.blender.org/blender/blender/src/commit/bcfdb14560e77891d674c2701a5071a7c07baba3/source/blender/blenkernel/intern/customdata.cc
-        @staticmethod
-        def get_uv_offset(uv):
-            py_constr_layer = btypes.BPy_BMLayerItem.get_fields_from_pyobj(uv)
-
-            n = py_constr_layer.index
-            assert n >= 0, f"Given incorrect {n!r} layer index."
-
-            custom_data: btypes.CustomData = py_constr_layer.bm.contents.ldata
-            return custom_data.get_offset(py_constr_layer.type)
 
     @staticmethod
     def get_constr_offset(umesh, attr):

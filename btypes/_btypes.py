@@ -2055,6 +2055,46 @@ class BPy_BMLayerItem(StructBase):
     type: c_int  # customdata type - CD_XXX
     index: c_int  # index of this layer type
 
+    if bpy.app.version >= (3, 5, 0):
+
+        @classmethod
+        def get_uv_offset(cls, uv):
+            # CD_MLOOPUV = 16  # TODO: Implement for oldest version.
+            CD_PROP_FLOAT2 = 49
+            py_btype_uv_layer = BPy_BMLayerItem.get_fields_from_pyobj(uv)
+            n = py_btype_uv_layer.index
+            assert n >= 0
+
+            custom_data: CustomData = py_btype_uv_layer.bm.contents.ldata
+            i = custom_data.typemap[CD_PROP_FLOAT2]
+
+            if i != -1:
+                # If the value of n goes past the block of layers of the correct type, return -1.
+                if (i + n) < custom_data.totlayer:
+                    layer = custom_data.layers[i + n]
+                    if layer.type == CD_PROP_FLOAT2:
+                        return layer.offset
+
+            # all_layers_items = [custom_data.layers[ii].name for ii in range(int(custom_data.totlayer))]
+            raise IndexError(
+                f"Not found `CD_PROP_FLOAT2` layer at {i + n} index for {uv.name!r}, "
+                f"maybe CustomData, CustomDataLayer or BMesh fields is changed? "
+            )
+            return -1  # noqa
+
+    else:
+        # CustomData_get_offset
+        # https://projects.blender.org/blender/blender/src/commit/bcfdb14560e77891d674c2701a5071a7c07baba3/source/blender/blenkernel/intern/customdata.cc
+        @classmethod
+        def get_uv_offset(cls, uv):
+            py_constr_layer = cls.get_fields_from_pyobj(uv)
+
+            n = py_constr_layer.index
+            assert n >= 0, f"Given incorrect {n!r} layer index."
+
+            custom_data: CustomData = py_constr_layer.bm.contents.ldata
+            return custom_data.get_offset(py_constr_layer.type)
+
 class PyBMesh(StructBase):
     # Cleanup: use PyObject_HEAD for fixed-size types: https://projects.blender.org/blender/blender/pulls/155741
     if version >= (5, 2, 0):

@@ -1115,12 +1115,12 @@ class Segments:
                 if crn in appended:
                     break
                 else:
-                    yield crn
                     appended.add(crn)
+                    yield crn
 
         appended = set()
         get_next_border_crn = utils.get_linked_forward_boundary_crn_from_boundary_fn(umesh)
-        for crn in cls._get_all_visible_boundary_corners_without_non_manifolds(umesh):
+        for crn in cls._get_all_visible_boundary_corners_iter(umesh):
             if crn in appended:
                 continue
 
@@ -1128,7 +1128,7 @@ class Segments:
             yield lz_get_next_boundaries()
 
     @staticmethod
-    def _get_all_visible_boundary_corners_without_non_manifolds(umesh):
+    def _get_all_visible_boundary_corners_iter(umesh):
         is_boundary = utils.is_boundary_func(umesh)
         is_visible = utils.is_visible_face_func(umesh)
 
