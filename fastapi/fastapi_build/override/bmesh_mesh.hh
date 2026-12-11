@@ -7,6 +7,6 @@
 namespace blender {
 void BM_mesh_elem_toolflags_ensure(BMesh *bm);
 void BM_mesh_elem_toolflags_clear(BMesh *bm);
-void BM_mesh_elem_index_ensure(BMesh *bm, const char htype);
+extern void BM_mesh_elem_index_ensure(BMesh *bm, const char htype);
 
 }  // namespace blender

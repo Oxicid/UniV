@@ -2002,8 +2002,8 @@ class CBMesh(StructBase):
     totedgesel: c_int
     totfacesel: c_int
 
-    elem_index_dirty: c_char
-    elem_table_dirty: c_char
+    elem_index_dirty: c_int8
+    elem_table_dirty: c_int8
 
     vpool: c_void_p
     epool: c_void_p
@@ -2059,11 +2059,10 @@ class BPy_BMLayerItem(StructBase):
 
         @classmethod
         def get_uv_offset(cls, uv):
-            # CD_MLOOPUV = 16  # TODO: Implement for oldest version.
             CD_PROP_FLOAT2 = 49
             py_btype_uv_layer = BPy_BMLayerItem.get_fields_from_pyobj(uv)
             n = py_btype_uv_layer.index
-            assert n >= 0
+            assert n >= 0  # noqa
 
             custom_data: CustomData = py_btype_uv_layer.bm.contents.ldata
             i = custom_data.typemap[CD_PROP_FLOAT2]
@@ -2077,12 +2076,14 @@ class BPy_BMLayerItem(StructBase):
 
             # all_layers_items = [custom_data.layers[ii].name for ii in range(int(custom_data.totlayer))]
             raise IndexError(
-                f"Not found `CD_PROP_FLOAT2` layer at {i + n} index for {uv.name!r}, "
+                f"Not found `CD_PROP_FLOAT2` layer at {i + n} index for {uv.name!r}, "  # noqa
                 f"maybe CustomData, CustomDataLayer or BMesh fields is changed? "
             )
             return -1  # noqa
 
     else:
+        # CD_MLOOPUV = 16  # TODO: Implement for oldest version.
+
         # CustomData_get_offset
         # https://projects.blender.org/blender/blender/src/commit/bcfdb14560e77891d674c2701a5071a7c07baba3/source/blender/blenkernel/intern/customdata.cc
         @classmethod
@@ -2090,13 +2091,14 @@ class BPy_BMLayerItem(StructBase):
             py_constr_layer = cls.get_fields_from_pyobj(uv)
 
             n = py_constr_layer.index
-            assert n >= 0, f"Given incorrect {n!r} layer index."
+            assert n >= 0, f"Given incorrect {n!r} layer index."  # noqa
 
             custom_data: CustomData = py_constr_layer.bm.contents.ldata
             return custom_data.get_offset(py_constr_layer.type)
 
+
+# See: Cleanup: use PyObject_HEAD for fixed-size types: https://projects.blender.org/blender/blender/pulls/155741
 class PyBMesh(StructBase):
-    # Cleanup: use PyObject_HEAD for fixed-size types: https://projects.blender.org/blender/blender/pulls/155741
     if version >= (5, 2, 0):
         pyhead: PyObject_HEAD
     else:
@@ -2105,61 +2107,20 @@ class PyBMesh(StructBase):
     bm: POINTER(CBMesh)
 
 
-    @classmethod
-    def fields(cls, bm):
-        c_bm = cls.from_address(id(bm))
-        # print(ctypes.c_void_p.from_address(c_bm.bm.contents))  # get address by int
-        # ctypes.addressof(c_bm.bm.contents)
-        return c_bm.bm.contents
+class BPy_BMElem(StructBase):
+    if version >= (5, 2, 0):
+        pyhead: PyObject_HEAD
+    else:
+        pyhead: PyObject_VAR_HEAD
+    # noinspection PyTypeHints
+    bm: c_void_p
+    ele: c_void_p
 
     @classmethod
-    def is_full_face_selected(cls, bm):
-        bm = cls.fields(bm)
-        if bm.totfacesel:
-            return bm.totfacesel == bm.totface
-        return False
-
-    @classmethod
-    def is_full_face_deselected(cls, bm):
-        return cls.fields(bm).totfacesel == 0
-
-    @classmethod
-    def is_full_edge_selected(cls, bm):
-        bm = cls.fields(bm)
-        if bm.totedgesel:
-            return bm.totedgesel == bm.totedge
-        return False
-
-    @classmethod
-    def is_full_edge_deselected(cls, bm):
-        return cls.fields(bm).totedgesel == 0
-
-    @classmethod
-    def is_full_vert_selected(cls, bm):
-        bm = cls.fields(bm)
-        if bm.totvertsel:
-            return bm.totvertsel == bm.totvert
-        return False
-
-    @classmethod
-    def is_full_vert_deselected(cls, bm):
-        return cls.fields(bm).totvertsel == 0
-
-    @classmethod
-    def total_face_sel(cls, bm):
-        return cls.fields(bm).totfacesel
-
-    @classmethod
-    def total_edge_sel(cls, bm):
-        return cls.fields(bm).totedgesel
-
-    @classmethod
-    def total_vert_sel(cls, bm):
-        return cls.fields(bm).totvertsel
-
-    @classmethod
-    def total_loop(cls, bm):
-        return cls.fields(bm).totloop
+    def update_elem(cls, ele, new_address):
+        assert new_address not in (0, None)
+        c_py_elem = cls.get_fields_from_pyobj(ele)
+        c_py_elem.ele = new_address
 
 class ImBufByteBuffer(StructBase):
     # noinspection PyTypeHints
@@ -2202,10 +2163,7 @@ class Py_ImBuf(StructBase):
     ibuf: POINTER(ImBuf)
 
     @classmethod
-    def get_fields(cls, py_ibuf) -> ImBuf:
-        ibuf = cls.from_address(id(py_ibuf))
-        # print(ctypes.c_void_p.from_address(c_bm.bm.contents))  # get address by int
-        # ctypes.addressof(c_bm.bm.contents)
-        return ibuf.ibuf.contents
+    def get_fields(cls, ibuf) -> ImBuf:
+        return cls.get_fields_from_pyobj(ibuf).ibuf.contents
 
 StructBase._init_structs()  # noqa

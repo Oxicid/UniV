@@ -59,7 +59,7 @@ inline const bool UMesh::is_full_face_deselected()
   return this->bm->totfacesel == 0;
 }
 
-__forceinline float2 &get_uv_co(const BMLoop *l, int uv)
+inline float2 &get_uv_co(const BMLoop *l, int uv)
 {
   float *data = BM_ELEM_CD_GET_FLOAT_P(l, uv);
   return *reinterpret_cast<float2 *>(data);

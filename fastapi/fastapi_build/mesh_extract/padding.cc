@@ -71,7 +71,7 @@ struct AdvLine {
     this->next->a = pt;
   }
 
-  __forceinline void calc_reducible_angle()
+  inline void calc_reducible_angle()
   {
     this->is_reducible_angle = this->angle_signed(this->next) > 0.0f;
   }
@@ -248,7 +248,7 @@ struct AdvLine {
     }
   }
 
-  __forceinline bool size_less_then(const int size)
+  inline bool size_less_then(const int size)
   {
     int i = 1;
     for (auto _ : this->lines_iter()) {
@@ -415,7 +415,7 @@ struct Padding2D_ex {
    * to maximize cache locality.
    */
 
-  template<typename bool use_aspect = false>
+  template<bool use_aspect = false>
   static PaddingData get_initialized_lines_from_reduced_segment_by_angle(
       std::generator<BMLoop *> seg_it,
       UMesh *umesh,

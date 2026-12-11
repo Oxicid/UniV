@@ -1128,31 +1128,24 @@ class AdvIsland:
     def calc_islands_by_flip_with_mark_seam(self) -> "tuple[Islands, Islands]":
         """Warning: All 'bm.faces' must be untagged"""
         from ..utils import is_flipped_uv
-
-        uv = self.umesh.uv
-        no_flipped_faces = []
-        flipped_faces = []
+        from itertools import chain
+        u = self.umesh
+        uv = u.uv
+        no_flipped_faces = set()
+        flipped_faces = set()
         for f in self:
             if is_flipped_uv(f, uv):
-                flipped_faces.append(f)
+                flipped_faces.add(f)
             else:
-                f.tag = True
-                no_flipped_faces.append(f)
-
+                no_flipped_faces.add(f)
         assert no_flipped_faces and flipped_faces
-        fake_umesh = self.umesh.fake_umesh(no_flipped_faces)
-        no_flipped_islands = Islands(
-            [AdvIsland(i, self.umesh) for i in Islands.calc_iter_ex(fake_umesh)], self.umesh
-        )
 
-        fake_umesh.bm.faces = flipped_faces
-        for flipped_f in flipped_faces:
-            flipped_f.tag = True
-        flipped_islands = Islands(
-            [AdvIsland(i, self.umesh) for i in Islands.calc_iter_ex(fake_umesh)], self.umesh
-        )
+        noflip = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, no_flipped_faces)], u)
+        flipped = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, flipped_faces)], u)
+        assert sum(len(i) for i in chain(noflip, flipped)) == len(self), "Invisible faces affected"
 
-        return no_flipped_islands, flipped_islands
+        return noflip, flipped
+
 
     def __str__(self):
         return f"Advanced Island. Faces count = {len(self.faces)}, Tris Count = {len(self.tris)}"
@@ -1588,6 +1581,39 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
                 island.extend(parts_of_island)
                 parts_of_island = temp
                 temp = []
+
+            yield island
+            island = []
+
+    @staticmethod
+    def calc_from_faces_iter_ex(umesh: _umesh.UMesh, faces: set[BMFace] | list[BMFace], *, with_seams=True):
+        island: list[BMFace] = []
+        if not isinstance(faces, set):
+            faces = set(faces)
+
+        is_boundary = utils.is_boundary_func(umesh, with_seam=with_seams)
+        visited = set()
+        for face in faces:
+            if face in visited:
+                continue
+            visited.add(face)
+            parts_of_island = [face]
+
+            stack = []
+            while parts_of_island:
+                for f in parts_of_island:
+                    for crn in f.loops:
+                        shared_crn = crn.link_loop_radial_prev
+                        ff = shared_crn.face
+                        if (ff in visited) or (ff not in faces) or is_boundary(crn):
+                            continue
+
+                        stack.append(ff)
+                        visited.add(ff)
+
+                island.extend(parts_of_island)
+                parts_of_island = stack
+                stack = []
 
             yield island
             island = []

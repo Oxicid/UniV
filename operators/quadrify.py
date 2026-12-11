@@ -20,6 +20,17 @@ from ..utils import linked_crn_uv_by_face_tag_unordered_included
 
 QUAD_SIZE = 4
 
+class QuadrifyData:
+    def __init__(self,
+                 quad_islands: list[AdvIsland],
+                 static_faces: list[BMFace],
+                 links_static_with_quads: list[tuple[BMLoop, list[BMLoop]]],
+                 non_quad_selected: list[BMFace]
+                 ):
+        self.quad_islands: list[AdvIsland] = quad_islands
+        self.static_faces: list[BMFace] = static_faces
+        self.links_static_with_quads: list[tuple[BMLoop, list[BMLoop]]] = links_static_with_quads
+        self.non_quad_selected: list[BMFace] = non_quad_selected
 
 # noinspection PyTypeHints
 class UNIV_OT_Quadrify(utypes.RayCastAndPick):
@@ -95,12 +106,10 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
 
                 edge_lengths = []
                 for d_island in dirt_islands:
-                    links_static_with_quads, static_faces, non_quad_selected, quad_islands = (
-                        self.split_by_static_faces_and_quad_islands(d_island)
-                    )
+                    quad_data = self.split_by_static_faces_and_quad_islands(d_island)
 
-                    selected_non_quads_counter += len(non_quad_selected)
-                    for isl in quad_islands:
+                    selected_non_quads_counter += len(quad_data.non_quad_selected)
+                    for isl in quad_data.quad_islands:
                         utils.set_faces_tag(isl, True)
                         self.set_corner_tag_by_border_and_by_tag(
                             isl, ignore_seams=self.ignore_seams
@@ -115,14 +124,15 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
 
                     # Normalize.
                     if self.xy_scale:
-                        self.quad_normalize(quad_islands, umesh)
+                        self.quad_normalize(quad_data.quad_islands, umesh)
 
                     # Set Texel.
-                    for isl in quad_islands:
+                    for isl in quad_data.quad_islands:
                         utils.set_global_texel(isl)
 
                     if not self.unlink:
-                        for static_crn, quad_corners in links_static_with_quads:
+                        # Weld static corners to quad.
+                        for static_crn, quad_corners in quad_data.links_static_with_quads:
                             static_co = static_crn[uv].uv
                             min_dist_quad_crn = min(
                                 quad_corners, key=lambda q_crn: (q_crn[uv].uv - static_co).length
@@ -204,14 +214,12 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
             self.report({"WARNING"}, "Islands not found")
             return {"CANCELLED"}
 
-        links_static_with_quads, static_faces, quad_islands = (
-            self.split_by_static_faces_and_quad_islands_pick(hit.island)
-        )
-        if not quad_islands:
-            self.report({"WARNING"}, f"All {len(static_faces)} faces is non-quad")
+        quad_data = self.split_by_static_faces_and_quad_islands_pick(hit.island)
+        if not quad_data.quad_islands:
+            self.report({"WARNING"}, f"All {len(quad_data.static_faces)} faces is non-quad")
             return {"CANCELLED"}
 
-        for isl in quad_islands:
+        for isl in quad_data.quad_islands:
             utils.set_faces_tag(isl, True)
             self.set_corner_tag_by_border_and_by_tag(isl, ignore_seams=self.ignore_seams)
             edge_lengths = self.init_edge_sequence_from_island(isl)
@@ -219,36 +227,37 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
 
         umesh = hit.island.umesh
         uv = umesh.uv
+
+        # Store scale for normalize.
         umesh.value = umesh.check_uniform_scale(report=self.report)
 
-        for isl in quad_islands:
+        for isl in quad_data.quad_islands:
             utils.set_global_texel(isl)
 
         if self.xy_scale:
-            self.quad_normalize(quad_islands, umesh)
+            self.quad_normalize(quad_data.quad_islands, umesh)
 
-        for static_crn, quad_corners in links_static_with_quads:
-            static_co = static_crn[uv].uv
-            min_dist_quad_crn = min(
-                quad_corners, key=lambda q_crn: (q_crn[uv].uv - static_co).length
-            )
-            static_co[:] = min_dist_quad_crn[uv].uv
+        # Weld static corners to quad.
+        if not self.unlink:
+            for static_crn, quad_corners in quad_data.links_static_with_quads:
+                static_co = static_crn[uv].uv
+                min_dist_quad_crn = min(quad_corners, key=lambda q_crn: (q_crn[uv].uv - static_co).length)
+                static_co[:] = min_dist_quad_crn[uv].uv
 
         # Set seams.
         if not self.ignore_seams:
             is_boundary = utils.is_boundary_func(umesh)
-            for isl in quad_islands:
+            for isl in quad_data.quad_islands:
                 for crn in isl.corners_iter():
                     crn.edge.seam = is_boundary(crn)
 
         hit.island.umesh.update()
-        if static_faces:
-            self.report({"WARNING"}, f"Ignored {len(static_faces)} non-quad faces")
+        if quad_data.static_faces:
+            self.report({"WARNING"}, f"Ignored {len(quad_data.static_faces)} non-quad faces")
         return {"FINISHED"}
 
-    def split_by_static_faces_and_quad_islands(self, island):
+    def split_by_static_faces_and_quad_islands(self, island) -> QuadrifyData:
         umesh = island.umesh
-        uv = umesh.uv
         quad_faces = []
         selected_non_quads = []
         static_faces = []
@@ -264,27 +273,21 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
                 static_faces.append(f)
 
         if not (static_faces or selected_non_quads):  # Full quad case
-            return [], static_faces, selected_non_quads, [island]
+            return QuadrifyData([island], [], [], [])
         elif len(static_faces) + len(selected_non_quads) == len(island):  # Non quad case
-            return [], static_faces, selected_non_quads, []
+            return QuadrifyData([], static_faces, [], selected_non_quads)
 
-        utils.set_faces_tag(quad_faces)
+
         links_static_with_quads = self.store_links_static_with_quads(
-            chain(static_faces, selected_non_quads), uv
+            chain(static_faces, selected_non_quads), quad_faces, umesh
         )
-        fake_umesh = umesh.fake_umesh(quad_faces)
         # Calc sub-islands
         # TODO: Check with seams
-        islands = [AdvIsland(i, umesh) for i in Islands.calc_iter_without_ms_ex(fake_umesh)]
-        return links_static_with_quads, static_faces, selected_non_quads, islands
+        islands = [AdvIsland(i, umesh) for i in Islands.calc_from_faces_iter_ex(umesh, quad_faces, with_seams=False)]
+        return QuadrifyData(islands, static_faces, links_static_with_quads, selected_non_quads)
 
-    def split_by_static_faces_and_quad_islands_pick(
-        self, island
-    ) -> tuple[
-        list[tuple[BMLoop, list[BMLoop]]], list[BMFace], list[AdvIsland]
-    ]:  # TODO: Move to QuadrifyData struct
+    def split_by_static_faces_and_quad_islands_pick(self, island) -> QuadrifyData:
         umesh = island.umesh
-        uv = umesh.uv
         quad_faces = []
         static_faces = []
 
@@ -295,22 +298,28 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
                 static_faces.append(f)
 
         if not static_faces:
-            return [], static_faces, [island]
+            return QuadrifyData([island], [], [], [])
         elif len(static_faces) == len(island):
-            return [], static_faces, []
+            return QuadrifyData([], static_faces, [], [])
 
-        utils.set_faces_tag(quad_faces)
-        links_static_with_quads = self.store_links_static_with_quads(static_faces, uv)
-        fake_umesh = umesh.fake_umesh(quad_faces)
-        islands = [AdvIsland(i, umesh) for i in Islands.calc_iter_without_ms_ex(fake_umesh)]
-        return links_static_with_quads, static_faces, islands
+        links_static_with_quads = self.store_links_static_with_quads(static_faces, quad_faces, umesh)
+        islands = [AdvIsland(i, umesh) for i in Islands.calc_from_faces_iter_ex(umesh, quad_faces, with_seams=False)]
+        return QuadrifyData(islands, static_faces, links_static_with_quads, [])
 
     @staticmethod
-    def store_links_static_with_quads(faces: typing.Iterable[BMFace], uv):
+    def store_links_static_with_quads(non_quad_or_static_faces: typing.Iterable[BMFace], quad_faces: list, umesh):
         links_static_with_quads = []
-        for f in faces:
+
+        quad_faces = set(quad_faces)
+        get_linked = utils.get_linked_crn_iter_fn(umesh)
+
+        for f in non_quad_or_static_faces:
             for crn in f.loops:
-                linked_corners = linked_crn_uv_by_face_tag_unordered_included(crn, uv)
+                linked_corners = []
+                for l_crn in get_linked(crn):
+                    if l_crn.face in quad_faces:
+                        linked_corners.append(l_crn)
+
                 if linked_corners:
                     links_static_with_quads.append((crn, linked_corners))
         return links_static_with_quads

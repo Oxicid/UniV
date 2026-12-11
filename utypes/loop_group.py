@@ -1104,6 +1104,8 @@ class Segments:
         """ NOTE: Input corners must be boundary and manifold.
         Non-manifolds can also be included in a segment, but this may result in non-cyclic segments that are displayed incorrectly.
         However, for user this is good for visual analysis."""
+        utils.BM_mesh_elem_index_ensure_loops(umesh)
+        visited = [False] * umesh.total_corners
 
         def lz_get_next_boundaries():
             nonlocal crn
@@ -1112,19 +1114,19 @@ class Segments:
             # Forward Grow
             while True:
                 crn = get_next_border_crn(crn.link_loop_next)  # noqa
-                if crn in appended:
+                idx = crn.index
+                if visited[idx]:
                     break
-                else:
-                    appended.add(crn)
-                    yield crn
 
-        appended = set()
+                visited[idx] = True
+                yield crn
+
         get_next_border_crn = utils.get_linked_forward_boundary_crn_from_boundary_fn(umesh)
         for crn in cls._get_all_visible_boundary_corners_iter(umesh):
-            if crn in appended:
+            if visited[crn.index]:
                 continue
 
-            appended.add(crn)
+            visited[crn.index] = True
             yield lz_get_next_boundaries()
 
     @staticmethod

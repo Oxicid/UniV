@@ -18,7 +18,7 @@ struct IsBoundaryArgs {
   bool invisible_check = true;
 };
 
-template<VisibleType VT> __forceinline bool is_visible(BMFace *f)
+template<VisibleType VT> inline bool is_visible(BMFace *f)
 {
   switch (VT) {
     case VisibleType::Sync:
@@ -32,13 +32,13 @@ template<VisibleType VT> __forceinline bool is_visible(BMFace *f)
   }
 }
 
-__forceinline bool is_visible(BMFace *f, bool sync)
+inline bool is_visible(BMFace *f, bool sync)
 {
   return sync ? is_visible<VisibleType::Sync>(f) : is_visible<VisibleType::NonSync>(f);
 }
 
 template<VisibleType VT, IsBoundaryArgs args = IsBoundaryArgs{}>
-__forceinline bool is_boundary(const BMLoop *crn, int uv)
+inline bool is_boundary(const BMLoop *crn, int uv)
 {
   BMLoop *pair_crn = crn->radial_prev;
   if (crn == pair_crn) {
@@ -68,7 +68,7 @@ __forceinline bool is_boundary(const BMLoop *crn, int uv)
 }
 
 template<bool with_seam = true, bool flipped_as_bound = true, bool invisible_check = true>
-__forceinline bool is_boundary(const BMLoop *crn, int uv, bool sync)
+inline bool is_boundary(const BMLoop *crn, int uv, bool sync)
 {
   if constexpr (invisible_check) {
     if (sync) {

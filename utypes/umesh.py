@@ -18,27 +18,20 @@ from .. import utils
 USE_GENERIC_UV_SYNC = hasattr(bmesh.types.BMesh, "uv_select_sync_valid")
 
 
-class FakeBMesh:
-    def __init__(self, isl):
-        self.faces = isl
-
 
 class UMesh:
     def __init__(self, bm, obj, is_edit_bm=True, verify_uv=True):
-        self.bm: bmesh.types.BMesh | FakeBMesh = bm
+        self.bm: bmesh.types.BMesh = bm
         self.obj: bpy.types.Object = obj
         self.elem_mode = utils.NoInit()
         self.uv: bmesh.types.BMLayerItem = bm.loops.layers.uv.verify() if verify_uv else None
         self.is_edit_bm: bool = is_edit_bm
+
         # NOTE: Do not reset the tag after an update. Some operators check it after an update.
         self.update_tag: bool = True
         self.sync: bool = utils.sync()
         self._sync_invalidate: bool = False  # Need for 3D operators
-        # self.islands_calc_type
-        # self.islands_calc_subtype
-        self.value: float | int | utils.NoInit | None = (
-            utils.NoInit()
-        )  # value for different purposes
+        self.value: float | int | utils.NoInit | None = utils.NoInit()  # Value for different purposes.
         self.other = utils.NoInit()
         self.aspect: float = 1.0
         self.sequence: list[BMFace | BMEdge | BMLoop] | list["AdvIsland"] | typing.Any = []  # noqa
@@ -53,15 +46,6 @@ class UMesh:
             self.bm.to_mesh(self.obj.data)
         return True
 
-    def fake_umesh(self, isl):
-        """Need for calculate sub islands"""
-        fake = UMesh(self.bm, self.obj, self.is_edit_bm)
-        fake.update_tag = self.update_tag
-        fake.sync = self.sync
-        fake.value = self.value
-        fake.aspect = self.aspect
-        fake.bm = FakeBMesh(isl)
-        return fake
 
     @property
     def c_umesh(self):
@@ -70,7 +54,10 @@ class UMesh:
 
         from .. import btypes
         c_bm = btypes.PyBMesh.from_address(id(self.bm)).bm
-        uv_offset = btypes.BPy_BMLayerItem.get_uv_offset(self.uv)
+        if self.uv:
+            uv_offset = btypes.BPy_BMLayerItem.get_uv_offset(self.uv)
+        else:
+            uv_offset = -1
         self._c_umesh = btypes.c_UMesh(c_bm, uv_offset, self.aspect, self.sync, self.sync_valid)
         return self._c_umesh
 
@@ -130,76 +117,71 @@ class UMesh:
 
     @property
     def is_full_face_selected(self):
-        from .. import btypes
+        c_bm = self.c_umesh.bm.contents
+        if c_bm.totfacesel:
+            return c_bm.totfacesel == c_bm.totface
+        return False
 
-        return btypes.PyBMesh.is_full_face_selected(self.bm)
 
     @property
     def is_full_face_selected_for_avoid_force_explicit_check(self):
         """In Vertex and Edge modes, BMFace.uv_select can be False and BMFace.select can be True.
         This check avoids problems with such behavior by forcing explicit checking of UV selection tags.
         """
-        from .. import btypes
-
         return (
-            btypes.PyBMesh.is_full_face_selected(self.bm)
+            self.is_full_face_selected()
             and self.sync
             and (not self.sync_valid or self.elem_mode == "FACE")
         )
 
     @property
     def is_full_face_deselected(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.fields(self.bm).totfacesel == 0
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totfacesel == 0
 
     @property
     def is_full_edge_selected(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.is_full_edge_selected(self.bm)
+        c_bm = self.c_umesh.bm.contents
+        if c_bm.totedgesel:
+            return c_bm.totedgesel == c_bm.totedge
+        return False
 
     @property
     def is_full_edge_deselected(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.is_full_edge_deselected(self.bm)
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totedgesel == 0
 
     @property
     def is_full_vert_selected(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.is_full_vert_selected(self.bm)
+        c_bm = self.c_umesh.bm.contents
+        if c_bm.totvertsel:
+            return c_bm.totvertsel == c_bm.totvert
+        return False
 
     @property
     def is_full_vert_deselected(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.is_full_vert_deselected(self.bm)
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totvertsel == 0
 
     @property
     def total_vert_sel(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.fields(self.bm).totvertsel
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totvertsel
 
     @property
     def total_edge_sel(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.fields(self.bm).totedgesel
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totedgesel
 
     @property
     def total_face_sel(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.fields(self.bm).totfacesel
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totfacesel
 
     @property
     def total_corners(self):
-        from .. import btypes
-
-        return btypes.PyBMesh.fields(self.bm).totloop
+        c_bm = self.c_umesh.bm.contents
+        return c_bm.totloop
 
     if USE_GENERIC_UV_SYNC:
 

@@ -11,7 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 import numpy as np
-from math import inf, isclose
+from math import inf, isclose, nextafter
 from bmesh.types import BMFace, BMLoop
 
 from itertools import chain
@@ -405,9 +405,7 @@ class CrnEdgeHit:
         self.face: BMFace | None = None  # use for incref
         self.umesh = None
 
-    def find_nearest_crn_by_visible_faces(self, umesh, use_faces_from_umesh_seq=False):
-        from .. import utils
-        from math import nextafter, inf
+    def find_nearest_crn_by_visible_faces(self, umesh):
         from ..utils import intersect_point_line_segment
 
         pt = self.point
@@ -416,12 +414,7 @@ class CrnEdgeHit:
 
         uv = umesh.uv
 
-        if use_faces_from_umesh_seq:
-            visible_faces = umesh.sequence
-        else:
-            visible_faces = utils.calc_visible_uv_faces_iter(umesh)
-
-        for f in visible_faces:
+        for f in utils.calc_visible_uv_faces_iter(umesh):
             corners = f.loops
             v_prev = corners[-1][uv].uv
             for crn in corners:

@@ -288,3 +288,20 @@ def polyfill_beautify_2d(coords) -> list[list[int]]:
 
     bm.free()
     return tris
+
+
+def BM_mesh_elem_index_ensure_loops(umesh):
+    BM_LOOP = 4
+    htype_needed = umesh.c_umesh.bm.contents.elem_index_dirty & BM_LOOP
+    if htype_needed == 0:
+        return
+
+    corners = (crn for f in umesh.bm.faces for crn in f.loops)
+    i = 0
+    for i, crn in enumerate(corners):
+        crn.index = i
+
+    if umesh.c_umesh.bm.contents.totloop:
+        assert i+1 == umesh.c_umesh.bm.contents.totloop
+
+    umesh.c_umesh.bm.contents.elem_index_dirty &= ~BM_LOOP

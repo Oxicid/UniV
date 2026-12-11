@@ -8,7 +8,7 @@ namespace blender {
 void BM_mesh_elem_toolflags_ensure(BMesh *bm) {}
 void BM_mesh_elem_toolflags_clear(BMesh *bm) {}
 
-static void BM_mesh_elem_index_ensure_ex(BMesh *bm, const char htype, int elem_offset[4])
+static void BM_mesh_elem_index_ensure_ex1(BMesh *bm, const char htype, int elem_offset[4])
 {
 
 #ifndef NDEBUG
@@ -123,9 +123,9 @@ finally:
   }
 }
 
-void BM_mesh_elem_index_ensure(BMesh *bm, const char htype)
+extern void BM_mesh_elem_index_ensure(BMesh *bm, const char htype)
 {
-  BM_mesh_elem_index_ensure_ex(bm, htype, nullptr);
+  BM_mesh_elem_index_ensure_ex1(bm, htype, nullptr);
 }
 
 }  // namespace blender
