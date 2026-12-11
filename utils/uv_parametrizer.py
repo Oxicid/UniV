@@ -15,7 +15,6 @@ from bl_math import clamp
 
 from .ubm import polyfill_beautify
 from .. import utypes
-from .solver import LinearSolver
 
 T = typing.TypeVar("T", "PFace", "PEdge", "PVert")
 
@@ -81,14 +80,14 @@ class UnwrapOptions:
 def unwrap_isl_by_tag(
     isl: "utypes.AdvIsland",
     unwrap_along: typing.Literal["UV", "U", "V"],
-    constr_correction_weight,
+    constr_correction_weight: float,
     use_abf=True,
     topology_from_uvs=True,
-    blend_factor=1.0,
+    blend_factor: float=1.0,
     fill_holes=True,
-    constraints_factor=100.0,
-    constr_edge_weight=0.0,
-    constr_d_edge_factor=0.05,
+    constraints_factor: float=100.0,
+    constr_edge_weight: float=0.0,
+    constr_d_edge_factor: float=0.05,
 ):
     """NOTE: Need indexing for constraints for segments and tagging for pinning (False = Pin)"""
 
@@ -134,14 +133,14 @@ def unwrap_isl_by_tag(
 def unwrap_isl_by_tag_v2(
     isl: "utypes.AdvIsland",
     unwrap_along: typing.Literal["UV", "U", "V"],
-    constr_correction_weight,
+    constr_correction_weight: float,
     use_abf=True,
     topology_from_uvs=True,
-    blend_factor=1.0,
+    blend_factor: float=1.0,
     fill_holes=True,
     constraints_factor: float=100.0,
     constr_edge_weight: float=0.0,
-    constr_d_edge_factor=0.05,
+    constr_d_edge_factor: float=0.05,
     constraints: tuple[list[BMLoop], list[BMLoop], list[BMLoop]] = ((),) * 3,
 ):
     """NOTE: Need indexing for constraints for segments and tagging for pinning (False = Pin)"""
@@ -311,15 +310,8 @@ def p_triangle_angles(v1: Vector, v2: Vector, v3: Vector) -> tuple[float, float,
     return a1, a2, a3
 
 
-PHashKey = typing.NewType("PHashKey", int)  # uintptr_t
-ParamKey = typing.NewType("ParamKey", int)  # uintptr_t
 
-
-def PHASH_hash(ph, key):
-    return key % ph.cursize
-
-
-def PHASH_edge(v1: int | PHashKey | ParamKey, v2: int | PHashKey | ParamKey) -> int | PHashKey | ParamKey:
+def PHASH_edge(v1: int, v2: int) -> int:
     if v1 < v2:
         return (v1 * 39) ^ (v2 * 31)
     else:
@@ -329,7 +321,7 @@ def PHASH_edge(v1: int | PHashKey | ParamKey, v2: int | PHashKey | ParamKey) -> 
 class PHashLink:
     def __init__(self):
         self.nextlink: PHashLink | None = None  # noqa
-        self.key: PHashKey = PHashKey(0)
+        self.key: int = 0
 
 
 class PHash:
@@ -384,28 +376,30 @@ class PHash:
                 self.insert(link)
                 link = next_
 
-    def lookup(self, key: PHashKey) -> "PHashLink | PEdge | typing.Any":
-        hash_value = PHASH_hash(self, key)
+    def lookup(self, key: int) -> "PHashLink | PEdge | typing.Any":
+        cursize = self.cursize
+        hash_value = key % cursize
         link: PHashLink = self.buckets[hash_value]
 
         while link:
             if link.key == key:
                 return link
-            if PHASH_hash(self, link.key) != hash_value:
+            if (link.key % cursize) != hash_value:
                 return None
 
             link = link.nextlink
 
         return link
 
-    def next(self, key: PHashKey, link: PHashLink | typing.Any) -> PHashLink | None:
-        hash_value = PHASH_hash(self, key)
+    def next(self, key: int, link: PHashLink | typing.Any) -> PHashLink | None:
+        cursize = self.cursize
+        hash_value = key % cursize
 
         link = link.nextlink
         while link:
             if link.key == key:
                 return link
-            if PHASH_hash(self, link.key) != hash_value:
+            if (link.key % cursize) != hash_value:
                 return None
 
             link = link.nextlink
@@ -1259,7 +1253,7 @@ class PChart:
 
         self.origin: Vector = Vector((0.0, 0.0))
 
-        self.context: LinearSolver | None = None
+        self.context: utypes.LinearSolver | None = None
         self.abf_alpha: list[tuple[float, float, float]] | np.ndarray = []
 
         self.pin1: PVert | None = None
@@ -1492,10 +1486,10 @@ class PChart:
             else:
                 n_axis_constr += len(self.constr_d) * 2
 
-        self.context = LinearSolver.new(2 * self.n_faces + n_axis_constr, 2 * self.n_verts, least_squares=True)
+        self.context = utypes.LinearSolver.new(2 * self.n_faces + n_axis_constr, 2 * self.n_verts, least_squares=True)
 
 
-    def lscm_solve(self, ls: LinearSolver, is_first_pass=True) -> bool:
+    def lscm_solve(self, ls: "utypes.LinearSolver", is_first_pass=True) -> bool:
 
         # for v in self.verts:
         #     if v.flag & PVERT_PIN:
@@ -1662,7 +1656,7 @@ class PChart:
 
     @staticmethod
     def matrix_add_edge_length_constraint(
-        ls: LinearSolver, row: int, edge: PEdge, target_scale: float, weight: float
+        ls: "utypes.LinearSolver", row: int, edge: PEdge, target_scale: float, weight: float
     ):
         v1 = edge.vert
         v2 = edge.next.vert
@@ -2312,15 +2306,6 @@ class PAbfSystem:
         self.sin_product_cache: dict[tuple[int, int], float] = {}
 
     def p_abf_setup_system(self):
-        # NOTE: Use np.empty
-        # self.alpha = self.n_angles * [None]
-        # self.beta = self.n_angles * [None]
-        # self.sine = self.n_angles * [None]
-        # self.cosine = self.n_angles * [None]
-        # self.weight = self.n_angles * [None]
-
-        # self.bAlpha = self.n_angles * [None]
-        # self.bTriangle = self.n_faces * [None]
         self.bInterior = np.zeros(self.n_interior * 2, dtype=float)
 
         self.lambdaTriangle = np.zeros(self.n_faces, dtype=float)
@@ -2487,7 +2472,7 @@ class PAbfSystem:
 
     def matrix_invert(self, chart: PChart) -> bool:
         n_interior: int = self.n_interior
-        context: LinearSolver = LinearSolver.new(0, 2 * n_interior, False)
+        context: utypes.LinearSolver = utypes.LinearSolver.new(0, 2 * n_interior, False)
 
         for i, v in enumerate(self.bInterior):
             context.right_hand_side_add(i, v)
@@ -2574,7 +2559,7 @@ class PAbfSystem:
         success = self.matrix_invert_solve(chart, context, n_interior)
         return success
 
-    def matrix_invert_solve(self, chart: PChart, context: LinearSolver, n_interior: int):
+    def matrix_invert_solve(self, chart: PChart, context: "utypes.LinearSolver", n_interior: int):
         success = context.solve()
         if success:
             for face_idx, f in enumerate(chart.faces):
@@ -2628,7 +2613,7 @@ class PAbfSystem:
 
     @staticmethod
     def matrix_invert_matrix_add(
-        context: "LinearSolver",
+        context: "utypes.LinearSolver",
         j2: Matrix,
         n_interior: int,
         row1: list[float],
@@ -2735,9 +2720,9 @@ class ParamHandleConstruct:
         return handle
 
     def construct_param_handle_face_add(
-        self, f: BMFace, face_index: ParamKey | int, umesh: "utypes.UMesh", get_vertex_select
+        self, f: BMFace, face_index: int, umesh: "utypes.UMesh", get_vertex_select
     ):
-        vkeys: list[ParamKey] = []
+        vkeys: list[int] = []
         pin: list[bool] = []
         select: list[bool] = []
         coord_3d: list[Vector] = []
@@ -2766,8 +2751,8 @@ class ParamHandleConstruct:
 
         self.uv_parametrizer_face_add(face_index, vkeys, coord_3d, coord_uv, weight, pin, select)
 
-    def construct_param_handle_face_add_by_tag(self, f: BMFace, face_index: ParamKey | int, umesh: "utypes.UMesh"):
-        vkeys: list[ParamKey] = []
+    def construct_param_handle_face_add_by_tag(self, f: BMFace, face_index: int, umesh: "utypes.UMesh"):
+        vkeys: list[int] = []
         pin: list[bool] = []
         select: list[bool] = [True] * len(f.loops)
         coord_3d: list[Vector] = []
@@ -3041,8 +3026,8 @@ class ParamHandleConstruct:
 
     def face_add_construct(
         self,
-        key: ParamKey,
-        vkeys: list[ParamKey],
+        key: int,
+        vkeys: list[int],
         co: list[Vector],
         uv: list[Vector],
         weight: list[float],
@@ -3105,8 +3090,8 @@ class ParamHandleConstruct:
 
     def add_ngon(
         self,
-        key: ParamKey,
-        vkeys: list[ParamKey],
+        key: int,
+        vkeys: list[int],
         co: list[Vector],
         uv: list[Vector],  # Output will eventually be written to `uv`
         weight: list[float],
@@ -3119,7 +3104,7 @@ class ParamHandleConstruct:
 
         # Add triangles.
         for v0, v1, v2 in tris:
-            tri_vkeys: list[ParamKey] = [vkeys[v0], vkeys[v1], vkeys[v2]]
+            tri_vkeys: list[int] = [vkeys[v0], vkeys[v1], vkeys[v2]]
             tri_co: list[Vector] = [co[v0], co[v1], co[v2]]
             tri_uv: list[Vector] = [uv[v0], uv[v1], uv[v2]]
             tri_weight = [weight[v0], weight[v1], weight[v2]]
@@ -3130,8 +3115,8 @@ class ParamHandleConstruct:
 
     def uv_parametrizer_face_add(
         self,
-        key: ParamKey,
-        vkeys: list[ParamKey],
+        key: int,
+        vkeys: list[int],
         co: list[Vector],
         uv: list[Vector],
         weight: list[float],
@@ -3177,7 +3162,7 @@ class ParamHandleConstruct:
             if len(permute) != nverts:
                 pm: int = len(permute)
                 # Add the remaining `pm-gon` data.
-                vkeys_sub: list[ParamKey | int] = [0] * pm
+                vkeys_sub: list[int] = [0] * pm
                 co_sub: list[Vector | None] = [None] * pm
                 uv_sub: list[Vector | None] = [None] * pm
                 weight_sub: list[float] = [1.0] * pm
@@ -3206,7 +3191,7 @@ class ParamHandleConstruct:
             # triangle
             self.face_add_construct(key, vkeys, co, uv, weight, 0, 1, 2, pin, select)
 
-    def vert_add(self, key: PHashKey, co: Vector, weight: float, e: PEdge) -> PVert:
+    def vert_add(self, key: int, co: Vector, weight: float, e: PEdge) -> PVert:
         """Construction (use only during construction, relies on u.key being set)."""
         v = PVert()
         v.co = co.copy()
@@ -3231,7 +3216,7 @@ class ParamHandleConstruct:
 
         return v
 
-    def vert_lookup(self, key: PHashKey | ParamKey, co: Vector, weight: float, e: PEdge) -> PVert:
+    def vert_lookup(self, key: int, co: Vector, weight: float, e: PEdge) -> PVert:
         v: PVert = self.hash_verts.lookup(key)
         if v:
             return v
@@ -3241,7 +3226,7 @@ class ParamHandleConstruct:
         """Searches for one of the pair of edges.
         For seams, the order or which one from the pair is chosen does not matter in this case.
         """
-        key: PHashKey = PHASH_edge(vertex_key_a, vertex_key_b)
+        key: int = PHASH_edge(vertex_key_a, vertex_key_b)
 
         e: PEdge | None = self.hash_edges.lookup(key)
 
@@ -3256,7 +3241,7 @@ class ParamHandleConstruct:
 
     def edge_lookup_exact(self, vertex_key_a: int, vertex_key_b: int):
         """For constraints, the system exactly finds the required edges."""
-        key: PHashKey = PHASH_edge(vertex_key_a, vertex_key_b)
+        key: int = PHASH_edge(vertex_key_a, vertex_key_b)
         e: PEdge | None = self.hash_edges.lookup(key)
 
         while e:
@@ -3265,7 +3250,7 @@ class ParamHandleConstruct:
             e = self.hash_edges.next(key, e)
         return None
 
-    def face_exists(self, vkeys: list[ParamKey], i1: int, i2: int, i3: int) -> bool:
+    def face_exists(self, vkeys: list[int], i1: int, i2: int, i3: int) -> bool:
         key: PHashKey = PHASH_edge(vkeys[i1], vkeys[i2])  # noqa
         e: PEdge | None = self.hash_edges.lookup(key)
 
@@ -3306,7 +3291,7 @@ class ParamHandleConstruct:
                 return
             pin_uv_list = pin_uv_list.next
 
-    def uv_find_pin_index(self, bm_vert_index: int, uv: Vector) -> ParamKey | int:
+    def uv_find_pin_index(self, bm_vert_index: int, uv: Vector) -> int:
         if not self.pin_hash:
             return bm_vert_index  # No verts pinned.
 

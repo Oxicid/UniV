@@ -8,3 +8,4 @@ from .mesh_island import *
 from .ray import *
 from .umesh import *
 from .utexture import *
+from .solver import LinearSolver

@@ -1275,7 +1275,7 @@ class UNIV_OT_Check_Lib(Operator):
             success = False
         errors_count += len(res.errors)
 
-        res = utils.TestSolver.start()
+        res = utypes.solver.TestSolver.start()
         if not res.wasSuccessful():
             success = False
         errors_count += len(res.errors)

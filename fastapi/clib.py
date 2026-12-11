@@ -4,6 +4,7 @@
 import bpy  # noqa
 import numpy as np
 import platform
+import typing
 import ctypes
 from .. import btypes
 from .. import utypes
@@ -19,7 +20,7 @@ class FastAPI:
 
     @classmethod
     def load(cls):
-        cls.lib = utils.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
+        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=True)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
             cls.close()
@@ -68,6 +69,119 @@ class FastAPI:
         import gc
 
         gc.collect()  # clear for free lib
+
+    @staticmethod
+    def load_lib(
+            lib_name: str,
+            expected_version,
+            root_path=None,
+            lib_ext: typing.Literal["dll", "so", "dylib"] | None = None,
+            load_from_tmp=True
+    ):
+        import glob
+        import time
+        import shutil
+        import tempfile
+        import traceback
+        from ctypes import CDLL
+        from pathlib import Path
+
+        lib_prefix = ""
+        if lib_ext is None:
+            import platform
+
+            system = platform.system()
+            if system == "Windows":
+                lib_ext = "dll"
+            elif system == "Darwin":
+                lib_ext = "dylib"
+            else:
+                lib_ext = "so"
+                lib_prefix = "lib"
+
+        if root_path is None:
+            root_path = Path(__file__).parent.parent.parent
+        else:
+            root_path = Path(root_path)
+
+        # search 'univ' folder
+        univ_dir = None
+        for upath in root_path.iterdir():
+            if upath.is_dir():
+                name = upath.name.lower()
+                if name.startswith("univ") and name != "univ_pro":
+                    univ_dir = upath
+                    break
+
+        assert univ_dir is not None, f"No directory starting with 'univ' found in {root_path!r}"
+
+        # recursive search lib
+        start_name = f"{lib_prefix}{lib_name}"
+        lib_filename = f"{start_name}.{lib_ext}"
+
+        if load_from_tmp:
+            # Get lib from tempfile first.
+            tmpdir = Path(tempfile.gettempdir())
+            tmp_pattern = str(tmpdir / start_name) + f"_*.{lib_ext}"
+
+            for tmp_candidate in glob.glob(tmp_pattern):
+                try:
+                    lib = CDLL(str(tmp_candidate))
+                    if not hasattr(lib, "version"):
+                        continue
+
+                    if lib.version() != expected_version:
+                        continue
+
+                    # print(f"UniV: Load Lib: Load from temp dir: {tmp_candidate!r}")
+                    return lib
+                except:  # noqa
+                    pass
+
+        candidates = list(univ_dir.rglob(lib_filename))
+
+        lib = None
+        last_err = None
+
+        for i, upath in enumerate(candidates):
+            orig_upath = upath
+            try:
+                if load_from_tmp:
+                    # Store library to tempfile, to avoid remove/reinstall lock.
+                    current_time = time.strftime("%Y%m%d-%H%M%S")
+                    if i:
+                        current_time += f"_{i}"  # For avoid additional conflicts.
+
+                    temp_lib_filename = f"{start_name}_{current_time}.{lib_ext}"
+                    tmp = tmpdir / temp_lib_filename  # noqa
+                    try:
+                        shutil.copy2(upath, tmp)
+                        upath = tmp  # Replace with temp file, other else load from addon directory.
+                    except:  # noqa
+                        print(
+                            f"UniV: Load Lib: Cant copy {lib_name!r} library to temp folder, "
+                            f"for avoid locking when reload/remove addon."
+                        )
+                        traceback.print_exc()
+
+                # Load Lib.
+                lib = CDLL(str(upath))
+                if lib.version() != expected_version:
+                    print(
+                        f"UniV: Load Lib: File {orig_upath!r} has incompatible version {lib.version()!r}, "
+                        f"expected {expected_version!r}."
+                    )
+                    continue
+
+                break
+            except OSError as e:
+                last_err = e
+
+        if lib is None:
+            raise OSError(
+                f"Could not load {lib_filename}. Tried: {candidates!r}\nLast error: {last_err}"
+            )
+        return lib
 
     @classmethod
     def init_linear_solver(cls):
