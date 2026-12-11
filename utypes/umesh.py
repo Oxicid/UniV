@@ -129,7 +129,7 @@ class UMesh:
         This check avoids problems with such behavior by forcing explicit checking of UV selection tags.
         """
         return (
-            self.is_full_face_selected()
+            self.is_full_face_selected
             and self.sync
             and (not self.sync_valid or self.elem_mode == "FACE")
         )

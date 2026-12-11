@@ -656,7 +656,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
 
         if all_transform_islands:
             for hidden_isl in hidden_constraints_islands:
-                hidden_isl.sequence = hidden_isl.set_pins(with_pinned=True)
+                hidden_isl.sequence = hidden_isl.set_pins(ret_initially_unpinned=True)
 
             bpy.ops.uv.unwrap(
                 method=self.unwrap,

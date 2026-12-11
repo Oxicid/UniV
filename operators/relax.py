@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Oxicid
 # SPDX-License-Identifier: GPL-3.0-or-later
-
-
 import bpy
 import bmesh
 
 from . import unwrap
 from .. import utypes
 from .. import utils
+
+from mathutils import Vector
+from bmesh.types import BMLoop, BMFace
 from ..utypes import Islands, UMeshes
 from ..preferences import univ_settings
 
@@ -15,17 +16,17 @@ from ..preferences import univ_settings
 class RelaxData:
     def __init__(
         self,
-        _umesh: utypes.UMesh,
-        _selected_elem,
-        _coords_before,
-        _border_corners,
-        _save_transform_islands,
+        umesh: utypes.UMesh,
+        selected_elem: set[BMLoop | BMFace],
+        coords_before: list[Vector],
+        border_corners: set[BMLoop] | list[BMLoop],
+        save_transform_islands: list[utypes.SaveTransform],
     ):
-        self.umesh = _umesh
-        self.selected_elem = _selected_elem
-        self.coords_before = _coords_before
-        self.border_corners = _border_corners
-        self.save_transform_islands: list[utypes.SaveTransform] = _save_transform_islands
+        self.umesh = umesh
+        self.selected_elem: set[BMLoop | BMFace] = selected_elem
+        self.coords_before: list[Vector] = coords_before
+        self.border_corners: set[BMLoop] | list[BMLoop] = border_corners
+        self.save_transform_islands: list[utypes.SaveTransform] = save_transform_islands
 
     def remove_all_pins_from_umesh(self):
         uv = self.umesh.uv
@@ -143,7 +144,7 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
                 isl.mark_seam()
 
             # Find island border
-            border_corners = set()  # Need restore
+            border_corners: set[bmesh.types.BMLoop] = set()  # Need restore
             for v in umesh.bm.verts:
                 if not v.select:
                     continue
@@ -241,53 +242,48 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
 
     def legacy_sync_relax_faces(self, umeshes: UMeshes):
         assert umeshes.elem_mode == "FACE"
-        from ..utils import shared_is_linked
 
         relax_data: list[RelaxData] = []
         for umesh in umeshes:
-            uv = umesh.uv
-            islands = Islands.calc_extended(umesh, with_seams=False)
+            islands = Islands.calc_extended(umesh)
+            umesh.sequence = islands
 
             for isl in islands:
                 isl.mark_seam()
 
-            to_select = set()
-            border_corners = set()
-            # Find border from selection corners
-            # TODO: Use generic functions.
+            is_boundary = utils.is_boundary_func(umesh)
+            get_linked = utils.get_linked_crn_fn(umesh)
+            get_face_select = utils.face_select_get_func(umesh)
+
+            # Find border uv vert from selected faces.
+            visited: set[BMLoop] = set()
+            border_corners = []
+            to_select: set[BMFace] = set()
             for f in utils.calc_selected_uv_faces(umesh):
                 for crn in f.loops:
-                    linked_crn = utils.linked_crn_uv_unordered_included_with_hidden(crn, uv)
-                    border = False
+                    if crn in visited:
+                        continue
+
+                    linked_crn = get_linked(crn)
+                    visited.add(crn)
+                    visited.update(linked_crn)
+
+                    is_border_vert = is_boundary(crn) or (len(linked_crn)+1 != len(crn.vert.link_loops))
                     for l_crn in linked_crn:
-                        if l_crn.face.hide:
-                            continue
+                        if not get_face_select(l_crn.face):
+                            to_select.add(l_crn.face)
 
-                        pair_crn = l_crn.link_loop_radial_prev
-                        if pair_crn == l_crn:
-                            border = True
-                            continue
-
-                        next_face = pair_crn.face
-                        if next_face.select:
-                            continue
-                        if next_face.hide:
-                            border = True
-                            continue
-
-                        if shared_is_linked(pair_crn, l_crn, uv):
-                            to_select.add(pair_crn.face)
-                        border = True
-                    if border:
-                        border_corners.update(linked_crn)  # TODO: Remove hidden???
+                    if is_border_vert:
+                        border_corners.append(crn)
+                        border_corners.extend(linked_crn)
 
             for f in to_select:
                 f.select = True
 
-            for f in umesh.bm.faces:
-                for crn in f.loops:
-                    crn[uv].pin_uv = True
+            for isl in islands:
+                isl.sequence = isl.set_pins(state=True, ret_initially_unpinned=True)
 
+            uv = umesh.uv
             for crn in border_corners:
                 crn[uv].pin_uv = False
 
@@ -297,14 +293,20 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
 
             # NOTE: Save coords_before after apply flip_if_needed.
             coords_before = [crn[uv].uv.copy() for crn in border_corners]
-
             relax_data.append(
                 RelaxData(umesh, to_select, coords_before, border_corners, save_transform_islands)
             )
 
-        self.legacy_non_sync_or_sync_faces_relax_ex(relax_data)
+        self.legacy_non_sync_or_sync_faces_relax_ex(relax_data, remove_pins=False)
 
-    def legacy_non_sync_or_sync_faces_relax_ex(self, relax_data: list[RelaxData]):
+        for umesh in umeshes:
+            isl: utypes.AdvIsland
+            for isl in umesh.sequence:
+                initially_unpinned = isl.sequence
+                for crn_uv in initially_unpinned:
+                    crn_uv.pin_uv = False
+
+    def legacy_non_sync_or_sync_faces_relax_ex(self, relax_data: list[RelaxData], remove_pins=True):
         # Relax
         bpy.ops.uv.minimize_stretch(fill_holes=self.fill_holes, iterations=self.iterations * 5)
         if any(rd.coords_before for rd in relax_data):
@@ -315,6 +317,7 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
                 for co, crn in zip(rd.coords_before, rd.border_corners):
                     crn_uv = crn[uv]
                     crn_uv.uv = co.lerp(crn_uv.uv, self.border_blend)
+
         bpy.ops.uv.minimize_stretch(fill_holes=self.fill_holes, iterations=self.iterations * 5)
 
         for rd in relax_data:
@@ -325,8 +328,8 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
 
             for elem in rd.selected_elem:
                 elem.select = False
-
-            rd.remove_all_pins_from_umesh()
+            if remove_pins:
+                rd.remove_all_pins_from_umesh()
 
     def legacy_relax_non_sync(self, umeshes: UMeshes):
         from ..utils import (
@@ -338,6 +341,8 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
         for umesh in umeshes:
             is_boundary = is_boundary_func(umesh)
             is_vert_select = vert_select_get_func(umesh)
+            get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True, with_seam=False)
+
             uv = umesh.uv
             islands = Islands.calc_extended_any_elem(umesh, with_seams=False)
 
@@ -345,12 +350,11 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
                 isl.mark_seam()
 
             border_corners_for_unwrap = set()
-
-            get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True, with_seam=False)
             for f in utils.calc_selected_uv_faces(umesh):
                 for crn in f.loops:
-                    if is_vert_select(crn) and is_boundary(crn):
-                        border_corners_for_unwrap.update(get_linked_it_inc(crn))
+                    if crn not in border_corners_for_unwrap:
+                        if is_vert_select(crn) and is_boundary(crn):
+                            border_corners_for_unwrap.update(get_linked_it_inc(crn))
 
             for f in umesh.bm.faces:
                 for crn in f.loops:
@@ -368,7 +372,7 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
 
             relax_data.append(
                 RelaxData(
-                    umesh, [], coords_before, border_corners_for_unwrap, save_transform_islands
+                    umesh, set(), coords_before, border_corners_for_unwrap, save_transform_islands
                 )
             )
 

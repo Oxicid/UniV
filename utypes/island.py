@@ -756,11 +756,11 @@ class AdvIsland:
     def corners_iter(self):
         return (crn for f in self for crn in f.loops)
 
-    def set_pins(self, state=True, with_pinned=False) -> list[bmesh.types.BMLoopUV] | None:
-        if with_pinned:
+    def set_pins(self, state=True, ret_initially_unpinned=False) -> list[bmesh.types.BMLoopUV] | None:
+        if ret_initially_unpinned:
             assert state
         uv = self.umesh.uv
-        if with_pinned:
+        if ret_initially_unpinned:
             pinned_crn: list[bmesh.types.BMLoopUV] = []
             for f in self:
                 for crn in f.loops:
