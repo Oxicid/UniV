@@ -896,106 +896,102 @@ class AdvIsland:
             for face in self.faces:
                 face.select = True
 
-    def hide_second(self):
-        if self.umesh.sync:
-            fast_find_faces = set(self.faces)
-            if self.umesh.elem_mode in ("FACE", "EDGE"):
-                for face in self.faces:
-                    face.hide_set(True)
-                    for e in face.edges:
-                        e.select = False
-                        if all(
-                            f_from_e in fast_find_faces
-                            for f_from_e in e.link_faces
-                            if not f_from_e.hide
-                        ):
-                            e.hide = True
-                    for v in face.verts:
-                        if all(
-                            f_from_v in fast_find_faces
-                            for f_from_v in v.link_faces
-                            if not f_from_v.hide
-                        ):
-                            v.hide = True
-            else:
-                to_select_verts = []
-                # for face in self.faces:
-                #     for v in face.verts:
-                #         # Warning: This implementation hides one vertex of the wire edge
-                #         if all(f_from_v in fast_find_faces for f_from_v in v.link_faces if not f_from_v.hide):
-                #             v.hide = True
-                #         elif v.select:
-                #             to_select_verts.append(v)
+    ##################################################
+    # Selection Check Start.
+    ##################################################
+    def is_full_face_selected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return all(f.select for f in self)
 
-                for face in self.faces:
-                    face.hide = True
-                for face in self.faces:
-                    for e in face.edges:
-                        if all(
-                            f_from_e in fast_find_faces
-                            for f_from_e in e.link_faces
-                            if not f_from_e.hide
-                        ):
-                            e.select = True
-                            e.hide = True
-                    for v in face.verts:
-                        # Warning: This implementation hides one vertex of the wire edge
-                        if all(
-                            f_from_v in fast_find_faces
-                            for f_from_v in v.link_faces
-                            if not f_from_v.hide
-                        ):
-                            # v.select = False
-                            v.hide_set(True)
-
-                for v in to_select_verts:
-                    v.select_set(True)
-        else:
-            for face in self.faces:
-                face.select = False
-
-    if USE_GENERIC_UV_SYNC:
-
-        def is_full_face_selected(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
-                return all(f.select for f in self)
+        if USE_GENERIC_UV_SYNC:
             return all(f.uv_select for f in self)
-
-        def is_full_face_deselected(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
-                return not any(f.select for f in self)
-            return not any(f.uv_select for f in self)
-
-        def is_full_vert_deselected(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
-                return not any(v.select for f in self for v in f.verts)
-            return not any(crn.uv_select_vert for f in self for crn in f.loops)
-
-    else:
-
-        def is_full_face_selected(self):
-            if self.umesh.sync:
-                return all(f.select for f in self)
+        else:
             uv = self.umesh.uv
             return all(crn[uv].select for f in self for crn in f.loops)
 
-        def is_full_face_deselected(self):
-            if self.umesh.sync:
-                return not any(f.select for f in self)
+    def is_full_face_deselected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not any(f.select for f in self)
+
+        if USE_GENERIC_UV_SYNC:
+            return not any(f.uv_select for f in self)
+        else:
             uv = self.umesh.uv
             return not any(crn[uv].select for f in self for crn in f.loops)
 
-        def is_full_vert_deselected(self):
-            if self.umesh.sync:
-                return not any(v.select for f in self for v in f.verts)
+    def is_full_edge_deselected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not any(e.select for f in self for e in f.edges)
+
+        if USE_GENERIC_UV_SYNC:
+            return not any(crn.uv_select_edge for f in self for crn in f.loops)
+        else:
+            uv = self.umesh.uv
+            return not any(crn[uv].select_edge for f in self for crn in f.loops)
+
+    def is_full_vert_deselected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not any(v.select for f in self for v in f.verts)
+
+        if USE_GENERIC_UV_SYNC:
+            return not any(crn.uv_select_vert for f in self for crn in f.loops)
+        else:
             uv = self.umesh.uv
             return not any(crn[uv].select for f in self for crn in f.loops)
 
     def is_full_deselected_by_context(self):
-        if self.umesh.elem_mode in ("VERT", "EDGE"):
-            return self.is_full_vert_deselected()
-        return self.is_full_face_deselected()
+        match self.umesh.elem_mode:
+            case "VERT":
+                return self.is_full_vert_deselected()
+            case "EDGE":
+                return self.is_full_edge_deselected()
+            case _:
+                return self.is_full_face_deselected()
 
+    def is_partial_vert_selected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not utils.all_equal(v.select for face in self for v in face.verts)
+
+        if USE_GENERIC_UV_SYNC:
+            return not utils.all_equal(crn.uv_select_vert for face in self for crn in face.loops)
+        else:
+            uv = self.umesh.uv
+            return not utils.all_equal(crn[uv].select for face in self for crn in face.loops)
+
+    def is_partial_edge_selected(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not utils.all_equal(e.select for face in self for e in face.edges)
+
+        if USE_GENERIC_UV_SYNC:
+            return not utils.all_equal(
+                crn.uv_select_edge for face in self for crn in face.loops
+            )
+        else:
+            uv = self.umesh.uv
+            return not utils.all_equal(crn[uv].select_edge for face in self for crn in face.loops)
+
+    def is_partial_face_selected(self) -> bool:
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return not utils.all_equal(f.select for f in self)
+
+        if USE_GENERIC_UV_SYNC:
+            return not utils.all_equal(f.uv_select for f in self)
+        else:
+            uv = self.umesh.uv
+            return not utils.all_equal(all(crn[uv].select_edge for crn in face.loops) for face in self)
+
+    def is_partial_selected_by_contex(self):
+        umesh = self.umesh
+        if umesh.elem_mode == "VERT":
+            return self.is_partial_vert_selected()
+        elif self.umesh.elem_mode == "EDGE":
+            return self.is_partial_edge_selected()
+        else:
+            return self.is_partial_face_selected()
+
+    ##################################################
+    # Selection Check End.
+    ##################################################
     def get_materials(self) -> tuple[str, ...]:
         indexes = list({f.material_index for f in self.faces})
         indexes.sort()
@@ -1062,32 +1058,23 @@ class AdvIsland:
                 max_face = f
         return max_face
 
-    if USE_GENERIC_UV_SYNC:
+    def tag_selected_faces(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            for f in self:
+                f.tag = f.select
+            return
 
-        def tag_selected_faces(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
+        if USE_GENERIC_UV_SYNC:
+            for f in self:
+                f.tag = f.uv_select
+        else:
+            uv = self.umesh.uv
+            if self.umesh.elem_mode == "EDGE":
                 for f in self:
-                    f.tag = f.select
+                    f.tag = all(crn[uv].select_edge for crn in f.loops)
             else:
                 for f in self:
-                    f.tag = f.uv_select
-
-    else:
-
-        def tag_selected_faces(self):
-            if self.umesh.sync:
-                for f in self:
-                    f.tag = f.select
-            else:
-                uv = self.umesh.uv
-                if self.umesh.elem_mode == "EDGE":
-                    for f in self:
-                        f.tag = f.select and all(
-                            crn[uv].select_edge or crn[uv].select for crn in f.loops
-                        )
-                else:
-                    for f in self:
-                        f.tag = f.select and all(crn[uv].select for crn in f.loops)
+                    f.tag = all(crn[uv].select for crn in f.loops)
 
     def has_flip_with_noflip(self):
         from ..utils import is_flipped_uv
@@ -1165,143 +1152,7 @@ class AdvIsland:
     def __hash__(self):
         return hash(self[0])
 
-
-
-
-if USE_GENERIC_UV_SYNC:
-
-    class IslandsBaseTagFilterPost:
-        @staticmethod
-        def island_filter_is_all_face_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return all(f.select for f in island)
-            else:
-                return all(f.uv_select for f in island)
-
-        @staticmethod
-        def island_filter_is_any_face_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return any(f.select for f in island)
-            else:
-                return any(f.uv_select for f in island)
-
-        @staticmethod
-        def island_filter_is_any_vert_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return any(v.select for face in island for v in face.verts)
-            else:
-                return any(crn.uv_select_vert for face in island for crn in face.loops)
-
-        @staticmethod
-        def island_filter_is_any_edge_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return any(e.select for face in island for e in face.edges)
-            else:
-                return any(crn.uv_select_edge for face in island for crn in face.loops)
-
-        @staticmethod
-        def island_filter_is_partial_vert_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return not utils.all_equal(v.select for face in island for v in face.verts)
-            else:
-                return not utils.all_equal(
-                    crn.uv_select_vert for face in island for crn in face.loops
-                )
-
-        @staticmethod
-        def island_filter_is_partial_edge_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return not utils.all_equal(e.select for face in island for e in face.edges)
-            else:
-                return not utils.all_equal(
-                    crn.uv_select_edge for face in island for crn in face.loops
-                )
-
-        @staticmethod
-        def island_filter_is_partial_face_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync and not umesh.sync_valid:
-                return not utils.all_equal(f.select for f in island)
-            else:
-                return not utils.all_equal(f.uv_select for f in island)
-
-else:
-
-    class IslandsBaseTagFilterPost:
-
-        @staticmethod
-        def island_filter_is_all_face_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync:
-                return all(face.select for face in island)
-            else:
-                uv = umesh.uv
-                return all(all(crn[uv].select_edge for crn in face.loops) for face in island)
-
-        @staticmethod
-        def island_filter_is_any_face_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync:
-                return any(face.select for face in island)
-            else:
-                uv = umesh.uv
-                return any(all(crn[uv].select_edge for crn in face.loops) for face in island)
-
-        @staticmethod
-        def island_filter_is_any_vert_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync:
-                return any(v.select for face in island for v in face.verts)
-            else:
-                uv = umesh.uv
-                return any(crn[uv].select for face in island for crn in face.loops)
-
-        @staticmethod
-        def island_filter_is_any_edge_selected(island: list[BMFace], umesh: _umesh.UMesh) -> bool:
-            if umesh.sync:
-                return any(e.select for face in island for e in face.edges)
-            else:
-                uv = umesh.uv
-                return any(crn[uv].select_edge for face in island for crn in face.loops)
-
-        @staticmethod
-        def island_filter_is_partial_vert_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync:
-                return not utils.all_equal(v.select for face in island for v in face.verts)
-            else:
-                uv = umesh.uv
-                return not utils.all_equal(crn[uv].select for face in island for crn in face.loops)
-
-        @staticmethod
-        def island_filter_is_partial_edge_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync:
-                return not utils.all_equal(e.select for face in island for e in face.edges)
-            else:
-                uv = umesh.uv
-                return not utils.all_equal(
-                    crn[uv].select_edge for face in island for crn in face.loops
-                )
-
-        @staticmethod
-        def island_filter_is_partial_face_selected(
-            island: list[BMFace], umesh: _umesh.UMesh
-        ) -> bool:
-            if umesh.sync:
-                return not utils.all_equal(face.select for face in island)
-            else:
-                uv = umesh.uv
-                return not utils.all_equal(
-                    all(crn[uv].select_edge for crn in face.loops) for face in island
-                )
-
-
-class IslandsBase(IslandsBaseTagFilterPost):
+class IslandsBase:
     def __init__(self, islands=(), umesh: _umesh.UMesh | utils.NoInit = utils.NoInit()):
         self.islands: list[AdvIsland] | tuple = islands
         self.umesh: _umesh.UMesh | utils.NoInit = umesh
@@ -1605,11 +1456,11 @@ class IslandsBase(IslandsBaseTagFilterPost):
         umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [
-            AdvIsland(i, umesh)
-            for i in calc_iter_ex(umesh)
-            if cls.island_filter_is_partial_face_selected(i, umesh)
-        ]
+        islands = []
+        for faces in calc_iter_ex(umesh):
+            isl = AdvIsland(faces, umesh)
+            if isl.is_partial_face_selected():
+                islands.append(isl)
         return cls(islands, umesh)
 
     @classmethod
@@ -1624,18 +1475,22 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.elem_mode == "VERT":
             if umesh.is_full_vert_deselected:
                 return cls()
-            isl_filter = cls.island_filter_is_partial_vert_selected
         elif umesh.elem_mode == "EDGE":
             if umesh.is_full_edge_deselected:
                 return cls()
-            isl_filter = cls.island_filter_is_partial_edge_selected
         else:
-            isl_filter = cls.island_filter_is_partial_face_selected
+            if umesh.is_full_face_deselected:
+                return cls()
 
         umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh) if isl_filter(i, umesh)]
+        islands = []
+        for faces in calc_iter_ex(umesh):
+            isl = AdvIsland(faces, umesh)
+            if isl.is_partial_selected_by_contex():
+                islands.append(isl)
+
         return cls(islands, umesh)
 
     @classmethod
@@ -1648,48 +1503,12 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.sync and umesh.is_full_face_deselected:
             islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                AdvIsland(i, umesh)
-                for i in calc_iter_ex(umesh)
-                if cls.island_filter_is_any_face_selected(i, umesh)
-            ]
-        return cls(islands, umesh)
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = AdvIsland(faces, umesh)
+                if not isl.is_full_face_deselected():
+                    islands.append(isl)
 
-    @classmethod
-    def calc_extended_any_elem(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        """Get islands with vertex select."""
-        if umesh.sync:
-            if umesh.elem_mode in ("FACE", "ISLAND"):
-                if umesh.is_full_face_deselected:
-                    return cls()
-            elif umesh.elem_mode == "VERT":
-                if umesh.is_full_vert_deselected:
-                    return cls()
-            else:
-                if umesh.is_full_edge_deselected:
-                    return cls()
-        else:
-            if umesh.is_full_face_deselected:
-                return cls()
-
-        umesh.set_visible_faces_tag()
-
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        if umesh.is_full_face_selected_for_avoid_force_explicit_check:
-            islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
-        else:
-            if umesh.elem_mode in ("FACE", "ISLAND"):
-                islands = [
-                    AdvIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_face_selected(i, umesh)
-                ]
-            else:
-                islands = [
-                    AdvIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_vert_selected(i, umesh)
-                ]
         return cls(islands, umesh)
 
     @classmethod
@@ -1715,24 +1534,11 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            if umesh.elem_mode in ("FACE", "ISLAND"):
-                islands = [
-                    AdvIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_face_selected(i, umesh)
-                ]
-            elif umesh.elem_mode == "EDGE":
-                islands = [
-                    AdvIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_edge_selected(i, umesh)
-                ]
-            else:
-                islands = [
-                    AdvIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_vert_selected(i, umesh)
-                ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = AdvIsland(faces, umesh)
+                if not isl.is_full_deselected_by_context():
+                    islands.append(isl)
         return cls(islands, umesh)
 
     @classmethod
@@ -1762,11 +1568,11 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                AdvIsland(i, umesh)
-                for i in calc_iter_ex(umesh)
-                if cls.island_filter_is_any_vert_selected(i, umesh)
-            ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = AdvIsland(faces, umesh)
+                if not isl.is_full_vert_deselected():
+                    islands.append(isl)
         return cls(islands, umesh)
 
     @classmethod
@@ -1795,11 +1601,11 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                AdvIsland(i, umesh)
-                for i in calc_iter_ex(umesh)
-                if cls.island_filter_is_any_edge_selected(i, umesh)
-            ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = AdvIsland(faces, umesh)
+                if not isl.is_full_edge_deselected():
+                    islands.append(isl)
         return cls(islands, umesh)
 
     @classmethod
@@ -1822,11 +1628,11 @@ class IslandsBase(IslandsBaseTagFilterPost):
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                AdvIsland(i, umesh)
-                for i in calc_iter_ex(umesh)
-                if cls.island_filter_is_any_edge_selected(i, umesh)
-            ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = AdvIsland(faces, umesh)
+                if not isl.is_full_edge_deselected():
+                    islands.append(isl)
         return cls(islands, umesh)
 
     @classmethod
@@ -1853,22 +1659,24 @@ class IslandsBase(IslandsBaseTagFilterPost):
         umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [
-            AdvIsland(i, umesh)
-            for i in calc_iter_ex(umesh)
-            if not cls.island_filter_is_all_face_selected(i, umesh)
-        ]
+        islands = []
+        for faces in calc_iter_ex(umesh):
+            isl = AdvIsland(faces, umesh)
+            if not isl.is_full_face_selected():
+                islands.append(isl)
+
         return cls(islands, umesh)
 
     @classmethod
     def calc_non_selected_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         umesh.set_visible_faces_tag()
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [
-            AdvIsland(i, umesh)
-            for i in calc_iter_ex(umesh)
-            if not cls.island_filter_is_any_face_selected(i, umesh)
-        ]
+        islands = []
+        for faces in calc_iter_ex(umesh):
+            isl = AdvIsland(faces, umesh)
+            if isl.is_full_face_deselected():
+                islands.append(isl)
+
         return cls(islands, umesh)
 
     @classmethod

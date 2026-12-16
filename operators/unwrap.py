@@ -245,7 +245,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
             umesh.value = umesh.check_uniform_scale(report=self.report)
             umesh.aspect = utils.get_aspect_ratio() if self.use_correct_aspect else 1.0
             # TODO: Full select unselected verts (with pins) of island for avoid incorrect behavior for relax OT
-            islands = utypes.Islands.calc_extended_any_elem(umesh)
+            islands = utypes.Islands.calc_extended_by_context(umesh)
 
             for isl in islands:
                 unique_number_for_multiply += hash(isl[0])  # multiplayer
@@ -710,7 +710,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
 
             umesh.value = umesh.check_uniform_scale(report=self.report)
             umesh.aspect = utils.get_aspect_ratio() if self.use_correct_aspect else 1.0
-            islands = utypes.Islands.calc_extended_any_elem(umesh)
+            islands = utypes.Islands.calc_extended_by_context(umesh)
 
             for isl in islands:
                 unique_number_for_multiply += hash(isl[0])  # multiplayer

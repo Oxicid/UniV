@@ -79,17 +79,9 @@ class Stitch:
                 target_islands = islands.islands.copy()
             else:
                 if umesh.elem_mode in ("VERT", "EDGE"):
-                    target_islands = [
-                        isl
-                        for isl in islands
-                        if utypes.IslandsBase.island_filter_is_any_edge_selected(isl.faces, umesh)
-                    ]
+                    target_islands = [isl for isl in islands if not isl.is_full_edge_deselected()]
                 else:
-                    target_islands = [
-                        isl
-                        for isl in islands
-                        if utypes.IslandsBase.island_filter_is_any_face_selected(isl.faces, umesh)
-                    ]
+                    target_islands = [isl for isl in islands if not isl.is_full_face_deselected()]
 
             self.sort_by_dist_to_mouse_or_sel_edge_length(target_islands, umesh, mouse_position)
 

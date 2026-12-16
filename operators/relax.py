@@ -344,7 +344,7 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
             get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True, with_seam=False)
 
             uv = umesh.uv
-            islands = Islands.calc_extended_any_elem(umesh, with_seams=False)
+            islands = Islands.calc_extended_by_context(umesh, with_seams=False)
 
             for isl in islands:
                 isl.mark_seam()

@@ -37,7 +37,7 @@ class UMesh:
         self.aspect: float = 1.0
         self.sequence: list[BMFace | BMEdge | BMLoop] | list["AdvIsland"] | typing.Any = []  # noqa
         self._c_bm_p = None  # noqa
-        self._c_umesh = None  # noqa
+        self._c_umesh: "btypes.c_UMesh | None" = None  # noqa
 
     def update(self, force=False):
         if not self.update_tag:
@@ -891,7 +891,7 @@ class UMeshes:
         return self._elem_mode
 
     @elem_mode.setter
-    def elem_mode(self, mode: typing.Literal["VERT", "EDGE", "FACE", "ISLAND"]):
+    def elem_mode(self, mode: typing.Literal["VERT", "EDGE", "FACE"]):
         if self._elem_mode != mode:
             self._elem_mode = mode
             if self.sync:
@@ -900,9 +900,20 @@ class UMeshes:
                     umesh.bm.select_mode = {mode}  # TODO: Check without this.
             else:
                 utils.set_select_mode_uv(mode)
+
             for umesh in self.umeshes:
                 umesh.elem_mode = mode
                 umesh.update_tag = True
+
+                c_umesh = umesh._c_umesh  # noqa
+                if c_umesh is not None:
+                    if self.elem_mode == "VERT":
+                        c_umesh.elem_mode = 0
+                    elif self.elem_mode == "EDGE":
+                        c_umesh.elem_mode = 1
+                    else:
+                        c_umesh.elem_mode = 2
+
 
     def _elem_mode_init(self):
         mode = utils.get_select_mode_mesh() if self.sync else utils.get_select_mode_uv()
@@ -1011,13 +1022,21 @@ class UMeshes:
     def set_sync(self, state=True):
         for umesh in self:
             umesh.sync = state
-            umesh._c_umesh = None
+
+            c_umesh = umesh._c_umesh  # noqa
+            if c_umesh is not None:
+                c_umesh.sync = state
+
         self.sync = state
         self.elem_mode = utils.get_select_mode_mesh() if state else utils.get_select_mode_uv()
 
     def sync_invalidate(self):
         for umesh in self:
             umesh._sync_invalidate = True
+
+            c_umesh = umesh._c_umesh  # noqa
+            if c_umesh is not None:
+                c_umesh.sync_valid = False
 
     def active_to_first(self):
         active_obj = bpy.context.active_object

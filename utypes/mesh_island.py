@@ -125,7 +125,7 @@ class MeshIsland:
         return f"Faces count = {len(self.faces)}"
 
 
-class MeshIslandsBase(island.IslandsBaseTagFilterPost):
+class MeshIslandsBase:
 
     @classmethod
     def calc_without_seams_iter_ex(cls, umesh: UMesh):
@@ -254,7 +254,7 @@ class MeshIslandsBase(island.IslandsBaseTagFilterPost):
             mesh_island = []
 
     @classmethod
-    def calc_with_markseam_iter_ex(cls, umesh: UMesh):
+    def calc_iter_ex(cls, umesh: UMesh):
         isl: list[BMFace] = []
         for face in umesh.bm.faces:
             if not face.tag:
@@ -332,25 +332,24 @@ class MeshIslands(MeshIslandsBase):
         umesh.set_selected_faces_tag()
 
         calc_iter_ex: typing.Callable = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         return cls([MeshIsland(i, umesh) for i in calc_iter_ex(umesh)], umesh)
 
     @classmethod
     def calc_extended(cls, umesh: _umesh.UMesh, *, with_seams=True):
+        assert umesh.sync and not umesh.sync_valid
         umesh.set_visible_faces_tag()
 
-        calc_iter_ex: typing.Callable = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
-        )
+        calc_iter_ex: typing.Callable = (cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex)
         if umesh.is_full_face_selected:
             islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                MeshIsland(i, umesh)
-                for i in calc_iter_ex(umesh)
-                if cls.island_filter_is_any_face_selected(i, umesh)
-            ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = island.AdvIsland(faces, umesh)
+                if not isl.is_full_face_deselected():
+                    islands.append(MeshIsland(faces, umesh))
         return cls(islands, umesh)
 
     @classmethod
@@ -367,32 +366,20 @@ class MeshIslands(MeshIslandsBase):
             if umesh.is_full_edge_deselected:
                 return cls([], umesh)
 
+        assert umesh.sync and not umesh.sync_valid
         umesh.set_visible_faces_tag()
 
         calc_iter_ex: typing.Callable = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            if umesh.elem_mode in ("FACE", "ISLAND"):
-                islands = [
-                    MeshIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_face_selected(i, umesh)
-                ]
-            elif umesh.elem_mode == "EDGE":
-                islands = [
-                    MeshIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_edge_selected(i, umesh)
-                ]
-            else:
-                islands = [
-                    MeshIsland(i, umesh)
-                    for i in calc_iter_ex(umesh)
-                    if cls.island_filter_is_any_vert_selected(i, umesh)
-                ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                isl = island.AdvIsland(faces, umesh)
+                if not isl.is_full_deselected_by_context():
+                    islands.append(MeshIsland(faces, umesh))
         return cls(islands, umesh)
 
     @classmethod
@@ -406,24 +393,24 @@ class MeshIslands(MeshIslandsBase):
             if umesh.is_full_edge_deselected:
                 return cls([], umesh)
 
+        assert umesh.sync and not umesh.sync_valid
         umesh.set_visible_faces_tag()
 
-        calc_iter_ex = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+        calc_iter_ex: "typing.Callable[[UMesh], typing.Iterable[list[BMFace]]]" = (
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         if umesh.is_full_face_selected:
-            islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]  # noqa # pycharm moment
+            islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]
         else:
-            islands = [
-                MeshIsland(i, umesh)
-                for i in calc_iter_ex(umesh)  # noqa # pycharm moment
-                if cls.island_filter_is_any_edge_selected(i, umesh)
-            ]
+            islands = []
+            for faces in calc_iter_ex(umesh):
+                if not island.AdvIsland(faces, umesh).is_full_edge_deselected():
+                    islands.append(MeshIsland(faces, umesh))
         return cls(islands, umesh)
 
     @classmethod
     def calc_partial_selected(cls, umesh: _umesh.UMesh, *, with_seams=True):
-        assert umesh.sync
+        assert umesh.sync and not umesh.sync_valid
         if umesh.is_full_face_deselected:
             return cls([], umesh)
         if umesh.sync:
@@ -432,14 +419,11 @@ class MeshIslands(MeshIslandsBase):
 
         umesh.set_visible_faces_tag()
 
-        calc_iter_ex = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
-        )
-        islands = [
-            MeshIsland(i, umesh)
-            for i in calc_iter_ex(umesh)  # noqa # pycharm moment
-            if cls.island_filter_is_partial_face_selected(i, umesh)
-        ]
+        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+        islands = []
+        for faces in calc_iter_ex(umesh):  # noqa # pycharm moment
+            if island.AdvIsland(faces, umesh).is_partial_face_selected():
+                islands.append(MeshIsland(faces, umesh))
         return cls(islands, umesh)
 
     @classmethod
@@ -447,7 +431,7 @@ class MeshIslands(MeshIslandsBase):
         umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]  # noqa # pycharm moment
         return cls(islands, umesh)
@@ -460,7 +444,7 @@ class MeshIslands(MeshIslandsBase):
 
         umesh.set_non_selected_faces_tag()
         calc_iter_ex: typing.Callable = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]
         return cls(islands, umesh)
@@ -469,7 +453,7 @@ class MeshIslands(MeshIslandsBase):
     def calc_with_hidden(cls, umesh: _umesh.UMesh, *, with_seams=True) -> "typing.Self":
         umesh.set_faces_tag(state=True)
         calc_iter_ex = (
-            cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
+            cls.calc_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
         islands = [MeshIsland(i, umesh) for i in calc_iter_ex(umesh)]  # noqa # pycharm moment
         return cls(islands, umesh)

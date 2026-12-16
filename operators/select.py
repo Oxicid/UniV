@@ -577,7 +577,7 @@ class UNIV_OT_Select_Border(Operator):
             to_select = []
             to_deselect = []
 
-            islands = Islands.calc_extended_any_elem(umesh)
+            islands = Islands.calc_extended_by_context(umesh)
             islands.indexing(force=False)
             if self.mode == "SELECT":
                 for island in islands:

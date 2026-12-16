@@ -1846,11 +1846,11 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
                 f.tag = utils.is_flipped_uv(f, uv)
 
         calc_iter_ex = Islands.calc_iter_ex if with_seams else Islands.calc_iter_without_ms_ex
-        islands = [
-            AdvIsland(i, umesh)
-            for i in calc_iter_ex(umesh)
-            if Islands.island_filter_is_any_face_selected(i, umesh)
-        ]
+        islands = []
+        for faces in calc_iter_ex(umesh):
+            isl = AdvIsland(faces, umesh)
+            if not isl.is_full_face_deselected():
+                islands.append(isl)
         return Islands(islands, umesh)
 
     @staticmethod
