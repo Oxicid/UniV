@@ -3,13 +3,27 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #pragma once
-#include "umesh.hh"
-#include <utility>
+
+#include "BLI_math_vector.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_math_vector_types.hh"
+#include "bmesh.hh"
+
+using namespace blender;
 
 enum class VisibleType {
-  Sync = 1,
+  RuntimeCheck = 1,
+  Sync,
   NonSync,
   FullSelected,
+};
+
+enum class SelectType {
+  RuntimeCheck = 1,
+  ValidSync,
+  InvalidSync,
+  NonSync,
+  NonSyncLegacy,
 };
 
 struct IsBoundaryArgs {
@@ -18,7 +32,14 @@ struct IsBoundaryArgs {
   bool invisible_check = true;
 };
 
-template<VisibleType VT> inline bool is_visible(BMFace *f)
+inline float2 &get_uv_co(const BMLoop *l, int uv)
+{
+  float *data = BM_ELEM_CD_GET_FLOAT_P(l, uv);
+  return *reinterpret_cast<float2 *>(data);
+}
+
+template<VisibleType VT = VisibleType::RuntimeCheck>
+inline bool is_visible(BMFace *f, bool sync [[maybe_unused]])
 {
   switch (VT) {
     case VisibleType::Sync:
@@ -27,60 +48,38 @@ template<VisibleType VT> inline bool is_visible(BMFace *f)
       return BM_elem_flag_test(f, BM_ELEM_SELECT);
     case VisibleType::FullSelected:
       return true;
+    case VisibleType::RuntimeCheck:
+      if (sync) {
+        return !BM_elem_flag_test(f, BM_ELEM_HIDDEN);
+      }
+      return BM_elem_flag_test(f, BM_ELEM_SELECT);
     default:
       std::unreachable();
   }
 }
 
-inline bool is_visible(BMFace *f, bool sync)
-{
-  return sync ? is_visible<VisibleType::Sync>(f) : is_visible<VisibleType::NonSync>(f);
-}
-
-template<VisibleType VT, IsBoundaryArgs args = IsBoundaryArgs{}>
-inline bool is_boundary(const BMLoop *crn, int uv)
+template<VisibleType VT = VisibleType::RuntimeCheck, IsBoundaryArgs args = IsBoundaryArgs{}>
+inline bool is_boundary(const BMLoop *crn, const int uv, bool sync [[maybe_unused]])
 {
   BMLoop *pair_crn = crn->radial_prev;
   if (crn == pair_crn) {
     return true;
   }
-
   if constexpr (args.with_seam) {
     if (BM_elem_flag_test(crn->e, BM_ELEM_SEAM)) {
       return true;
     }
   }
-
   if constexpr (args.flipped_as_bound) {
     if (crn->v == pair_crn->v) {
       return true;
     }
   }
-
   if constexpr (args.invisible_check) {
-    if (!is_visible<VT>(pair_crn->f)) {
+    if (!is_visible<VT>(pair_crn->f, sync)) {
       return true;
     }
   }
-
   return (get_uv_co(crn, uv) != get_uv_co(pair_crn->next, uv) ||
           get_uv_co(crn->next, uv) != get_uv_co(pair_crn, uv));
-}
-
-template<bool with_seam = true, bool flipped_as_bound = true, bool invisible_check = true>
-inline bool is_boundary(const BMLoop *crn, int uv, bool sync)
-{
-  if constexpr (invisible_check) {
-    if (sync) {
-      return is_boundary<VisibleType::Sync, IsBoundaryArgs{with_seam, flipped_as_bound}>(crn, uv);
-    }
-    else {
-      return is_boundary<VisibleType::NonSync, IsBoundaryArgs{with_seam, flipped_as_bound}>(crn,
-                                                                                            uv);
-    }
-  }
-  else {
-    return is_boundary<VisibleType::FullSelected,
-                       IsBoundaryArgs{with_seam, flipped_as_bound, invisible_check}>(crn, uv);
-  }
 }

@@ -1166,144 +1166,6 @@ class AdvIsland:
         return hash(self[0])
 
 
-if USE_GENERIC_UV_SYNC:
-
-    class IslandsBaseTagFilterPre:
-        @staticmethod
-        def tag_filter_all(umesh: _umesh.UMesh, tag=True):
-            for face in umesh.bm.faces:
-                face.tag = tag
-
-        @staticmethod
-        def tag_filter_selected(umesh: _umesh.UMesh):
-            if umesh.is_full_face_selected:
-                if umesh.sync and not umesh.sync_valid:
-                    for face in umesh.bm.faces:
-                        face.tag = True
-                else:
-                    for face in umesh.bm.faces:
-                        face.tag = face.uv_select
-                return
-
-            if umesh.sync:
-                if umesh.sync_valid:
-                    for face in umesh.bm.faces:
-                        face.tag = face.uv_select and not face.hide
-                else:
-                    for face in umesh.bm.faces:
-                        face.tag = face.select
-            else:
-                for face in umesh.bm.faces:
-                    face.tag = face.select and face.uv_select
-
-        @staticmethod
-        def tag_filter_non_selected(umesh: _umesh.UMesh):
-            if umesh.sync:
-                if umesh.is_full_face_deselected:
-                    for face in umesh.bm.faces:
-                        face.tag = not face.hide
-                    return
-
-                for face in umesh.bm.faces:
-                    face.tag = not (face.select or face.hide)
-            else:
-                if umesh.is_full_face_selected:
-                    for face in umesh.bm.faces:
-                        face.tag = not face.uv_select
-                else:
-                    for face in umesh.bm.faces:
-                        face.tag = not face.uv_select and face.select
-
-        @staticmethod
-        def tag_filter_visible(umesh: _umesh.UMesh):
-            if umesh.is_full_face_selected:
-                for face in umesh.bm.faces:
-                    face.tag = True
-                return
-
-            if umesh.sync:
-                for face in umesh.bm.faces:
-                    face.tag = not face.hide
-            else:
-                for face in umesh.bm.faces:
-                    face.tag = face.select
-
-else:
-
-    class IslandsBaseTagFilterPre:
-        @staticmethod
-        def tag_filter_all(umesh: _umesh.UMesh, tag=True):
-            for face in umesh.bm.faces:
-                face.tag = tag
-
-        @staticmethod
-        def tag_filter_selected(umesh: _umesh.UMesh):
-            uv = umesh.uv
-            if umesh.is_full_face_selected:
-                if umesh.sync:
-                    for face in umesh.bm.faces:
-                        face.tag = True
-                    return
-                if umesh.elem_mode == "VERT":
-                    for face in umesh.bm.faces:
-                        face.tag = all(crn[uv].select for crn in face.loops)
-                else:
-                    for face in umesh.bm.faces:
-                        face.tag = all(crn[uv].select_edge for crn in face.loops)
-                return
-
-            if umesh.sync:
-                for face in umesh.bm.faces:
-                    face.tag = face.select
-                return
-            if umesh.elem_mode == "VERT":
-                for face in umesh.bm.faces:
-                    face.tag = all(crn[uv].select for crn in face.loops) and face.select
-            else:
-                for face in umesh.bm.faces:
-                    face.tag = all(crn[uv].select_edge for crn in face.loops) and face.select
-
-        @staticmethod
-        def tag_filter_non_selected(umesh: _umesh.UMesh):
-            if umesh.sync:
-                if umesh.is_full_face_deselected:
-                    for face in umesh.bm.faces:
-                        face.tag = not face.hide
-                    return
-
-                for face in umesh.bm.faces:
-                    face.tag = not (face.select or face.hide)
-            else:
-                uv = umesh.uv
-                if umesh.is_full_face_selected:
-                    if umesh.elem_mode == "VERT":
-                        for face in umesh.bm.faces:
-                            face.tag = not all(l[uv].select for l in face.loops)
-                    else:
-                        for face in umesh.bm.faces:
-                            face.tag = not all(l[uv].select_edge for l in face.loops)
-                else:
-                    if umesh.elem_mode == "VERT":
-                        for face in umesh.bm.faces:
-                            face.tag = not all(l[uv].select for l in face.loops) and face.select
-                    else:
-                        for face in umesh.bm.faces:
-                            face.tag = (
-                                not all(l[uv].select_edge for l in face.loops) and face.select
-                            )
-
-        @staticmethod
-        def tag_filter_visible(umesh: _umesh.UMesh):
-            if umesh.sync:
-                for face in umesh.bm.faces:
-                    face.tag = not face.hide
-            else:
-                if umesh.is_full_face_selected:
-                    for face in umesh.bm.faces:
-                        face.tag = True
-                else:
-                    for face in umesh.bm.faces:
-                        face.tag = face.select
 
 
 if USE_GENERIC_UV_SYNC:
@@ -1439,7 +1301,7 @@ else:
                 )
 
 
-class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
+class IslandsBase(IslandsBaseTagFilterPost):
     def __init__(self, islands=(), umesh: _umesh.UMesh | utils.NoInit = utils.NoInit()):
         self.islands: list[AdvIsland] | tuple = islands
         self.umesh: _umesh.UMesh | utils.NoInit = umesh
@@ -1710,13 +1572,13 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             return cls()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        cls.tag_filter_non_selected(umesh)
+        umesh.set_non_selected_faces_tag()
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         return cls(islands, umesh)
 
     @classmethod
     def calc_visible(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -1726,7 +1588,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
     def calc_selected(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         if umesh.is_full_face_deselected:
             return cls()
-        cls.tag_filter_selected(umesh)
+        umesh.set_selected_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -1740,7 +1602,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [
@@ -1770,7 +1632,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
         else:
             isl_filter = cls.island_filter_is_partial_face_selected
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh) if isl_filter(i, umesh)]
@@ -1780,7 +1642,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
     def calc_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True) -> "IslandsBase | Islands":
         if umesh.is_full_face_deselected:
             return cls()
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.sync and umesh.is_full_face_deselected:
@@ -1810,7 +1672,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
@@ -1847,7 +1709,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
@@ -1890,7 +1752,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
@@ -1924,7 +1786,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
             if with_seams
@@ -1954,7 +1816,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
@@ -1969,7 +1831,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
 
     @classmethod
     def calc_visible_non_manifold(cls, umesh: _umesh.UMesh, with_seams: bool = True):
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
@@ -1988,7 +1850,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
             if umesh.is_full_face_deselected:
                 return cls()
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [
@@ -2000,7 +1862,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
 
     @classmethod
     def calc_non_selected_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [
             AdvIsland(i, umesh)
@@ -2019,7 +1881,7 @@ class IslandsBase(IslandsBaseTagFilterPre, IslandsBaseTagFilterPost):
 
     @classmethod
     def calc_with_hidden(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        cls.tag_filter_all(umesh)
+        umesh.set_faces_tag(state=True)
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -2159,7 +2021,8 @@ class Islands(IslandsBase):
         return len(self.islands)
 
     def __str__(self):
-        return f"Islands count = {len(self.islands)}"
+        total_faces = sum(len(isl) for isl in self.islands)
+        return f"Islands count = {len(self.islands)}, Total Faces ={total_faces}"
 
 
 class UnionIslandsController:

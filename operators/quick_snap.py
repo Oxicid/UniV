@@ -603,7 +603,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                     ):  # Transform only picked group if it has sync corner in loop_group
                         move_corners_of_mesh.append(picked_lg)
                         for umesh in self.umeshes:
-                            umesh.tag_visible_corners()
+                            umesh.set_tag_by_visible_corners()
 
                         picked_lg.extend_from_linked()  # tags false automatic
 
@@ -624,7 +624,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                                 if not lg.has_sync_crn():
                                     non_sync_lgs.append(lg)
 
-                            kdmesh.umesh.tag_visible_corners()
+                            kdmesh.umesh.set_tag_by_visible_corners()
                             for non_sync_lg in non_sync_lgs:
                                 non_sync_lg.extend_from_linked()  # tags false automatic
                                 move_corners_of_mesh.append(non_sync_lg)
@@ -639,7 +639,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                                 umesh.update_tag = True
                                 continue
                             kdmesh = KDMesh(umesh=umesh)
-                            umesh.tag_visible_corners()
+                            umesh.set_tag_by_visible_corners()
                             kdmesh.calc_all_trees_from_static_corners_by_tag()
                             if kdmesh:
                                 kdmeshes.append(kdmesh)
@@ -656,7 +656,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                         umesh.update_tag = True
                         continue
 
-                    umesh.tag_visible_corners()
+                    umesh.set_tag_by_visible_corners()
 
                     kdmesh = KDMesh(umesh=umesh)
                     kdmesh.calc_all_trees_from_static_corners_by_tag()
@@ -707,7 +707,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                         umesh.update_tag = True
                         continue
 
-                    umesh.tag_visible_corners()
+                    umesh.set_tag_by_visible_corners()
 
                     kdmesh = KDMesh(umesh=umesh)
                     kdmesh.calc_all_trees_from_static_corners_by_tag()
@@ -720,7 +720,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
     def extract_visible_linked_edge_or_face(self, _kdmesh, kd_data):
         # Extract only one edge or face with linked corners, and recalculate the snap points at one KDMesh.
         uv = _kdmesh.umesh.uv
-        _kdmesh.umesh.tag_visible_corners()
+        _kdmesh.umesh.set_tag_by_visible_corners()
         elem = kd_data.elem
         corners = []
         if isinstance(elem, BMFace):

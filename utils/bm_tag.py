@@ -37,7 +37,7 @@ def is_pair(crn: BMLoop, _rad_prev: BMLoop, uv: BMLayerItem):
     )
 
 
-def is_pair_with_flip(crn: BMLoop, _rad_prev: BMLoop, uv: BMLayerItem):
+def is_pair_with_flip_correction(crn: BMLoop, _rad_prev: BMLoop, uv: BMLayerItem):
     if crn.vert == _rad_prev.vert:  # is flipped
         return (
             crn[uv].uv.to_tuple() == _rad_prev[uv].uv.to_tuple()

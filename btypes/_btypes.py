@@ -1988,6 +1988,28 @@ class CustomData(StructBase):
         assert layer_index != -1
         return layer_index + self.layers[layer_index].active
 
+    def get_named_layer_index(self, typ: int, name: bytes):
+        for i in range(self.totlayer):  # noqa
+            if self.layers[i].type == typ:
+                if self.layers[i].name == name:
+                    return i
+
+        return -1
+
+    def get_pin_and_select_offsets(self, uv_name: str):
+        CD_PROP_BOOL = 50
+
+        vs_offset = -1
+        es_offset = -1
+
+        pin_offset = self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii"))
+        if bpy.app.version < (5, 0, 0):
+            vs_offset = self.get_named_layer_index(CD_PROP_BOOL, f".vs.{uv_name}".encode("ascii"))
+            if bpy.app.version >= (3, 2, 0):
+                es_offset = self.get_named_layer_index(CD_PROP_BOOL, f".es.{uv_name}".encode("ascii"))
+        return pin_offset, vs_offset, es_offset
+
+
     def __str__(self):
         layers = [self.layers[i].name.decode("utf-8", errors="replace") for i in range(int(self.totlayer))]
         return f"Total Layer: {self.totlayer!r} Max Size: {self.maxlayer!r} Tot Size: {self.totsize!r}: Names: {layers}"
@@ -2116,11 +2138,18 @@ class BPy_BMElem(StructBase):
     bm: c_void_p
     ele: c_void_p
 
-    @classmethod
-    def update_elem(cls, ele, new_address):
-        assert new_address not in (0, None)
-        c_py_elem = cls.get_fields_from_pyobj(ele)
-        c_py_elem.ele = new_address
+    # @classmethod
+    # def update_elem(cls, ele, new_address):
+    #     """
+    #     NOTE: Py_BM_Elem is taken from a pre-allocated array of py objects. Replacing the pointers makes this
+    #     array invalid.
+    #     """
+    #     import bmesh
+    #     assert new_address not in (0, None)
+    #     assert isinstance(ele, bmesh.types.BMLoop)
+    #     c_py_elem = cls.get_fields_from_pyobj(ele)
+
+
 
 class ImBufByteBuffer(StructBase):
     # noinspection PyTypeHints

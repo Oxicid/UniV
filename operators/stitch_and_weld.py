@@ -852,6 +852,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
             update_tag = False
             # TODO: Use corners groups for avoid calculate islands (without broke non-manifolds welding).
             islands = Islands.calc_extended_any_edge_non_manifold(umesh, with_seams=False)
+
             if islands:
                 umesh.set_corners_tag(False)
                 islands.indexing()
@@ -860,6 +861,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
                     isl.set_selected_crn_edge_tag()
 
                     for crn in isl.iter_corners_by_tag():
+
                         shared = crn.link_loop_radial_prev
                         if shared == crn:
                             crn.tag = False
@@ -882,17 +884,10 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
                         crn_next = crn.link_loop_next
                         shared_next = shared.link_loop_next
 
-                        is_splitted_a = crn[uv].uv.to_tuple() != shared_next[uv].uv.to_tuple()
-                        is_splitted_b = crn_next[uv].uv.to_tuple() != shared[uv].uv.to_tuple()
-
-                        if is_splitted_a and is_splitted_b:
-                            weld_crn_edge_by_idx(crn, shared_next, idx, uv)
-                            weld_crn_edge_by_idx(crn_next, shared, idx, uv)
-                            update_tag = True
-                        elif is_splitted_a:
+                        if crn[uv].uv.to_tuple() != shared_next[uv].uv.to_tuple():
                             weld_crn_edge_by_idx(crn, shared_next, idx, uv)
                             update_tag = True
-                        elif is_splitted_b:
+                        if crn_next[uv].uv.to_tuple() != shared[uv].uv.to_tuple():
                             weld_crn_edge_by_idx(crn_next, shared, idx, uv)
                             update_tag = True
 
@@ -924,7 +919,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
                 uv = umesh.uv
 
                 edge_linked_select_set = utils.edge_select_linked_set_func(umesh)
-                get_linked = utils.get_linked_crn_fn(umesh)
+                get_linked_inc = utils.get_linked_crn_fn(umesh, included=True)
 
                 for isl in islands:
                     single_selected_inner_edges = isl.sequence
@@ -936,12 +931,12 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
                             # Weld verts
                             next_crn_co = crn.link_loop_next[uv].uv
                             shared = crn.link_loop_radial_prev
-                            for shared_l_crn in get_linked(shared):
+                            for shared_l_crn in get_linked_inc(shared):
                                 shared_l_crn[uv].uv = next_crn_co
 
                             crn_co = crn[uv].uv
                             shared_next = shared.link_loop_next
-                            for shared_l_crn in get_linked(shared_next):
+                            for shared_l_crn in get_linked_inc(shared_next):
                                 shared_l_crn[uv].uv = crn_co
 
                             # TODO: Check selection on flipped faces
@@ -1122,7 +1117,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
 
         uv = hit.umesh.uv
         e = ref_crn.edge
-        if utils.is_pair_with_flip(ref_crn, shared, uv):
+        if utils.is_pair_with_flip_correction(ref_crn, shared, uv):
             if e.seam:
                 e.seam = False
                 hit.umesh.update()
@@ -1411,7 +1406,7 @@ class UNIV_OT_Stitch(utypes.RayCastAndPick, Stitch, utils.PaddingHelper):
 
         uv = hit.umesh.uv
         e = ref_crn.edge
-        if not self.padding and utils.is_pair_with_flip(ref_crn, shared, uv):
+        if not self.padding and utils.is_pair_with_flip_correction(ref_crn, shared, uv):
             if e.seam:
                 e.seam = False
                 hit.umesh.update()

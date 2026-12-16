@@ -710,7 +710,7 @@ else:
 
 
 if USE_GENERIC_UV_SYNC:
-
+    # NOTE: This does not check whether the face is visible. It is necessary to check its visibility yourself.
     def edge_select_get_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
         def inner(sync, sync_valid):
             select_get = BMLoop.uv_select_edge.__get__

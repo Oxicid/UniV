@@ -10,6 +10,7 @@ import mathutils
 import contextlib
 from collections import defaultdict
 from math import pi
+from ctypes import byref
 
 from bmesh.types import BMFace, BMEdge, BMLoop
 
@@ -35,6 +36,7 @@ class UMesh:
         self.other = utils.NoInit()
         self.aspect: float = 1.0
         self.sequence: list[BMFace | BMEdge | BMLoop] | list["AdvIsland"] | typing.Any = []  # noqa
+        self._c_bm_p = None  # noqa
         self._c_umesh = None  # noqa
 
     def update(self, force=False):
@@ -46,19 +48,46 @@ class UMesh:
             self.bm.to_mesh(self.obj.data)
         return True
 
+    @property
+    def c_bm_p(self):
+        if self._c_bm_p:
+            return self._c_bm_p
+
+        from .. import btypes
+        self._c_bm_p = btypes.PyBMesh.from_address(id(self.bm)).bm
+        return self._c_bm_p
 
     @property
     def c_umesh(self):
         if self._c_umesh:
             return self._c_umesh
 
+        if self.elem_mode == "VERT":
+            elem_mode_int = 0
+        elif self.elem_mode == "EDGE":
+            elem_mode_int = 1
+        else:
+            elem_mode_int = 2
+
         from .. import btypes
-        c_bm = btypes.PyBMesh.from_address(id(self.bm)).bm
         if self.uv:
             uv_offset = btypes.BPy_BMLayerItem.get_uv_offset(self.uv)
+            pn, vs, es = self.c_bm_p.contents.ldata.get_pin_and_select_offsets(self.uv.name)
         else:
-            uv_offset = -1
-        self._c_umesh = btypes.c_UMesh(c_bm, uv_offset, self.aspect, self.sync, self.sync_valid)
+            uv_offset = pn = vs = es = -1
+
+        self._c_umesh = btypes.c_UMesh(
+            self.c_bm_p,
+            uv_offset,
+            pn,
+            self.aspect,
+            self.sync,
+            self.sync_valid,
+            b'',
+            elem_mode_int,
+            vs,
+            es
+        )
         return self._c_umesh
 
     def free(self, force=False):
@@ -136,74 +165,81 @@ class UMesh:
 
     @property
     def is_full_face_deselected(self):
-        c_bm = self.c_umesh.bm.contents
-        return c_bm.totfacesel == 0
+        return self.c_bm_p.contents.totfacesel == 0
 
     @property
     def is_full_edge_selected(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         if c_bm.totedgesel:
             return c_bm.totedgesel == c_bm.totedge
         return False
 
     @property
     def is_full_edge_deselected(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totedgesel == 0
 
     @property
     def is_full_vert_selected(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         if c_bm.totvertsel:
             return c_bm.totvertsel == c_bm.totvert
         return False
 
     @property
     def is_full_vert_deselected(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totvertsel == 0
 
     @property
     def total_vert_sel(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totvertsel
 
     @property
     def total_edge_sel(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totedgesel
 
     @property
     def total_face_sel(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totfacesel
 
     @property
     def total_corners(self):
-        c_bm = self.c_umesh.bm.contents
+        c_bm = self.c_bm_p.contents
         return c_bm.totloop
 
     if USE_GENERIC_UV_SYNC:
 
         def has_selected_uv_faces(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_faces(byref(self.c_umesh))
+
             if not self.total_face_sel:
                 return False
 
             if self.sync:
-                if self.elem_mode == "FACE" or not self.sync_valid:
+                if not self.sync_valid:
                     return bool(self.total_face_sel)
                 if self.is_full_face_selected:
                     return any(f.uv_select for f in self.bm.faces)
                 return any(f.uv_select for f in self.bm.faces if not f.hide)
-
-            if self.is_full_face_selected:
-                return any(f.uv_select for f in self.bm.faces)
             else:
-                return any(f.uv_select for f in self.bm.faces if f.select)
+                if self.is_full_face_selected:
+                    return any(f.uv_select for f in self.bm.faces)
+                else:
+                    return any(f.uv_select for f in self.bm.faces if f.select)
 
     else:
 
         def has_selected_uv_faces(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_faces(byref(self.c_umesh))
+
             if not self.total_face_sel:
                 return False
 
@@ -228,6 +264,10 @@ class UMesh:
     if USE_GENERIC_UV_SYNC:
 
         def has_selected_uv_edges(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_edges(byref(self.c_umesh))
+
             if self.sync:
                 if not self.total_edge_sel:
                     return False
@@ -253,6 +293,10 @@ class UMesh:
     else:
 
         def has_selected_uv_edges(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_edges(byref(self.c_umesh))
+
             if self.sync:
                 if not self.total_edge_sel:
                     return False
@@ -277,6 +321,10 @@ class UMesh:
     if USE_GENERIC_UV_SYNC:
         # TODO: Fix Select OT. Selected verts in edge mode without selected edges (fix that)
         def has_selected_uv_verts(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_verts(byref(self.c_umesh))
+
             if self.sync:
                 if not self.total_vert_sel:
                     return False
@@ -302,6 +350,10 @@ class UMesh:
     else:
 
         def has_selected_uv_verts(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_selected_uv_verts(byref(self.c_umesh))
+
             if self.sync:
                 if not self.total_vert_sel:
                     return False
@@ -322,12 +374,20 @@ class UMesh:
             return any(f.select and any(crn[uv].select for crn in f.loops) for f in self.bm.faces)
 
     def has_partial_selected_3d_edges(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            return fastapi.FastAPI.lib.UMesh_has_partial_selected_3d_edges(byref(self.c_umesh))
+
         assert self.sync
         if self.is_full_edge_selected or self.is_full_edge_deselected:
             return False
-        return not utils.all_equal((e.select for e in self.bm.edges if not e.hide))
+        return any(not e.select for e in self.bm.edges if not e.hide)
 
     def has_partial_selected_uv_faces(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            return fastapi.FastAPI.lib.UMesh_has_partial_selected_uv_faces(byref(self.c_umesh))
+
         if self.sync:
             if (
                 self.is_full_face_deselected
@@ -343,6 +403,10 @@ class UMesh:
         return not utils.all_equal(faces, face_select_get)
 
     def has_partial_selected_uv_edges(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            return fastapi.FastAPI.lib.UMesh_has_partial_selected_uv_edges(byref(self.c_umesh))
+
         if self.sync:
             if (
                 self.is_full_edge_deselected
@@ -358,11 +422,13 @@ class UMesh:
         return not utils.all_equal(corners, edge_select_get)
 
     def has_partial_selected_uv_verts(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            return fastapi.FastAPI.lib.UMesh_has_partial_selected_uv_verts(byref(self.c_umesh))
+
         if self.sync:
-            if (
-                self.is_full_vert_deselected
-                or self.is_full_face_selected_for_avoid_force_explicit_check
-            ):
+            if (self.is_full_vert_deselected
+                or self.is_full_face_selected_for_avoid_force_explicit_check):
                 return False
         else:
             if self.is_full_face_deselected:
@@ -375,6 +441,10 @@ class UMesh:
     if USE_GENERIC_UV_SYNC:
 
         def has_full_selected_uv_faces(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_full_selected_uv_faces(byref(self.c_umesh))
+
             if self.is_full_face_deselected:
                 return False
 
@@ -386,18 +456,22 @@ class UMesh:
                         if self.is_full_face_selected:
                             return True
                         return all(f.select for f in self.bm.faces if not f.hide)
-
-                    if self.is_full_face_selected:
-                        return all(f.uv_select for f in self.bm.faces)
-                    return all(f.uv_select for f in self.bm.faces if not f.hide)
-
-            if self.is_full_face_selected:
-                return all(f.uv_select for f in self.bm.faces)
-            return all(f.uv_select and f.select for f in self.bm.faces)
+                    else:
+                        if self.is_full_face_selected:
+                            return all(f.uv_select for f in self.bm.faces)
+                        return all(f.uv_select for f in self.bm.faces if not f.hide)
+            else:
+                if self.is_full_face_selected:
+                    return all(f.uv_select for f in self.bm.faces)
+                return all(f.uv_select and f.select for f in self.bm.faces)
 
     else:
 
         def has_full_selected_uv_faces(self) -> bool:
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                return fastapi.FastAPI.lib.UMesh_has_full_selected_uv_faces(byref(self.c_umesh))
+
             if self.is_full_face_deselected:
                 return False
 
@@ -421,6 +495,10 @@ class UMesh:
                 )
 
     def has_visible_uv_faces(self) -> bool:
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            return fastapi.FastAPI.lib.UMesh_has_visible_uv_faces(byref(self.c_umesh))
+
         if self.total_face_sel:
             return True
         if self.sync:
@@ -450,28 +528,13 @@ class UMesh:
     def has_uv(self):
         return bool(self.bm.loops.layers.uv)
 
-    def tag_hidden_corners(self):
-        corners = (_crn for f in self.bm.faces for _crn in f.loops)
-        if self.sync:
-            if self.is_full_face_selected:
-                for crn in corners:
-                    crn.tag = False
-            else:
-                for f in self.bm.faces:
-                    h_tag = f.hide
-                    for crn in f.loops:
-                        crn.tag = h_tag
-        else:
-            if self.is_full_face_deselected:
-                for crn in corners:
-                    crn.tag = True
-            else:
-                for f in self.bm.faces:
-                    s_tag = f.select
-                    for crn in f.loops:
-                        crn.tag = s_tag
 
-    def tag_visible_corners(self):
+    def set_tag_by_visible_corners(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            fastapi.FastAPI.lib.set_tag_by_visible_corners(byref(self.c_umesh))
+            return
+
         corners = (_crn for f in self.bm.faces for _crn in f.loops)
         if self.sync:
             if self.is_full_face_selected:
@@ -599,23 +662,13 @@ class UMesh:
                                 for crn in f.loops:
                                     crn.tag = False
 
-    def tag_visible_faces(self):
-        if self.sync:
-            if self.is_full_face_selected:
-                self.set_face_tag()
-            else:
-                for f in self.bm.faces:
-                    f.tag = not f.hide
-        else:
-            if self.is_full_face_selected:
-                self.set_face_tag(True)
-            elif self.is_full_face_deselected:
-                self.set_face_tag(False)
-            else:
-                for f in self.bm.faces:
-                    f.tag = f.select
 
     def set_corners_tag(self, state=True):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            fastapi.FastAPI.lib.UMesh_set_corners_tag(byref(self.c_umesh), state)
+            return
+
         if state:
             for f in self.bm.faces:
                 for crn in f.loops:
@@ -625,7 +678,12 @@ class UMesh:
                 for crn in f.loops:
                     crn.tag = False
 
-    def set_face_tag(self, state=True):
+    def set_faces_tag(self, state=True):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            fastapi.FastAPI.lib.UMesh_set_faces_tag(byref(self.c_umesh), state)
+            return
+
         if state:
             for f in self.bm.faces:
                 f.tag = True
@@ -633,40 +691,134 @@ class UMesh:
             for f in self.bm.faces:
                 f.tag = False
 
-    def mark_seam_tagged_faces(self, additional=False):
-        uv = self.uv
-        if self.sync:
-            for f in self.bm.faces:
-                if not f.tag:
-                    continue
-                for crn in f.loops:
-                    shared_crn_ = crn.link_loop_radial_prev
-                    if crn == shared_crn_ or not shared_crn_.face.tag:
-                        crn.edge.seam = True
-                        continue
-                    seam = not (
-                        crn[uv].uv == shared_crn_.link_loop_next[uv].uv
-                        and crn.link_loop_next[uv].uv == shared_crn_[uv].uv
-                    )
-                    if additional:
-                        crn.edge.seam |= seam
-                    else:
-                        crn.edge.seam = seam
+    def set_visible_faces_tag(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            fastapi.FastAPI.lib.UMesh_set_visible_faces_tag(byref(self.c_umesh))
+            return
+
+        if self.is_full_face_selected:
+            for face in self.bm.faces:
+                face.tag = True
         else:
-            for f in self.bm.faces:
-                for crn in f.loops:
-                    shared_crn_ = crn.link_loop_radial_prev
-                    if crn == shared_crn_ or not shared_crn_.face.tag:
-                        crn.edge.seam = True
-                        continue
-                    seam = not (
-                        crn[uv].uv == shared_crn_.link_loop_next[uv].uv
-                        and crn.link_loop_next[uv].uv == shared_crn_[uv].uv
-                    )
-                    if additional:
-                        crn.edge.seam |= seam
-                    else:
-                        crn.edge.seam = seam
+            if self.sync:
+                for face in self.bm.faces:
+                    face.tag = not face.hide
+            else:
+                for face in self.bm.faces:
+                    face.tag = face.select
+
+    if USE_GENERIC_UV_SYNC:
+        def set_selected_faces_tag(self):
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                fastapi.FastAPI.lib.UMesh_set_selected_faces_tag(byref(self.c_umesh))
+                return
+
+            if self.is_full_face_selected:
+                if self.sync and not self.sync_valid:
+                    for face in self.bm.faces:
+                        face.tag = True
+                else:
+                    for face in self.bm.faces:
+                        face.tag = face.uv_select
+                return
+
+            if self.sync:
+                if self.sync_valid:
+                    for face in self.bm.faces:
+                        face.tag = face.uv_select and not face.hide
+                else:
+                    for face in self.bm.faces:
+                        face.tag = face.select
+            else:
+                for face in self.bm.faces:
+                    face.tag = face.select and face.uv_select
+    else:
+        def set_selected_faces_tag(self):
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                fastapi.FastAPI.lib.UMesh_set_selected_faces_tag(byref(self.c_umesh))
+                return
+
+            # TODO: Use face_select_get (with visible) func.
+            uv = self.uv
+            if self.is_full_face_selected:
+                if self.sync:
+                    for face in self.bm.faces:
+                        face.tag = True
+                    return
+                if self.elem_mode == "VERT":
+                    for face in self.bm.faces:
+                        face.tag = all(crn[uv].select for crn in face.loops)
+                else:
+                    for face in self.bm.faces:
+                        face.tag = all(crn[uv].select_edge for crn in face.loops)
+                return
+
+            if self.sync:
+                for face in self.bm.faces:
+                    face.tag = face.select
+                return
+            if self.elem_mode == "VERT":
+                for face in self.bm.faces:
+                    face.tag = all(crn[uv].select for crn in face.loops) and face.select
+            else:
+                for face in self.bm.faces:
+                    face.tag = all(crn[uv].select_edge for crn in face.loops) and face.select
+
+    if USE_GENERIC_UV_SYNC:
+        def set_non_selected_faces_tag(self):
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                fastapi.FastAPI.lib.UMesh_set_non_selected_faces_tag(byref(self.c_umesh))
+                return
+
+            if self.sync:
+                if self.is_full_face_deselected:
+                    for face in self.bm.faces:
+                        face.tag = not face.hide
+                    return
+                if self.sync_valid:
+                    for face in self.bm.faces:
+                        face.tag = not (face.uv_select or face.hide)
+                else:
+                    for face in self.bm.faces:
+                        face.tag = not (face.select or face.hide)
+            else:
+                if self.is_full_face_selected:
+                    for face in self.bm.faces:
+                        face.tag = not face.uv_select
+                else:
+                    for face in self.bm.faces:
+                        face.tag = not face.uv_select and face.select
+
+    else:
+        def set_non_selected_faces_tag(self):
+            from .. import fastapi
+            if fastapi.FastAPI.lib:
+                fastapi.FastAPI.lib.UMesh_set_non_selected_faces_tag(byref(self.c_umesh))
+                return
+
+            if self.sync:
+                if self.is_full_face_deselected:
+                    for face in self.bm.faces:
+                        face.tag = not face.hide
+                    return
+
+                for face in self.bm.faces:
+                    face.tag = not (face.select or face.hide)
+            else:
+                uv = self.uv
+                if self.elem_mode == "VERT":
+                    for face in self.bm.faces:
+                        face.tag = not all(l[uv].select for l in face.loops) and face.select
+                else:
+                    for face in self.bm.faces:
+                        face.tag = (
+                                not all(l[uv].select_edge for l in face.loops) and face.select
+                        )
+
 
     def verify_uv(self):
         layers_uv = self.bm.loops.layers.uv
@@ -859,6 +1011,7 @@ class UMeshes:
     def set_sync(self, state=True):
         for umesh in self:
             umesh.sync = state
+            umesh._c_umesh = None
         self.sync = state
         self.elem_mode = utils.get_select_mode_mesh() if state else utils.get_select_mode_uv()
 
@@ -1250,24 +1403,6 @@ class UMeshes:
         other.umeshes = unselect_or_invisible
         return other
 
-    def filtered_by_full_selected_and_visible_uv_faces(self) -> tuple["UMeshes", "UMeshes"]:
-        """Filter full selected and visible with not full selected"""
-        selected = []
-        visible = []
-        for umesh in self:
-            if umesh.has_full_selected_uv_faces():
-                selected.append(umesh)
-            else:
-                if umesh.has_visible_uv_faces():
-                    visible.append(umesh)
-
-        import copy
-
-        u1 = copy.copy(self)
-        u2 = copy.copy(self)
-        u1.umeshes = selected
-        u2.umeshes = visible
-        return u1, u2
 
     def filtered_by_uv_exist(self):
         with_uv_map = []

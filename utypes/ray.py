@@ -406,6 +406,19 @@ class CrnEdgeHit:
         self.umesh = None
 
     def find_nearest_crn_by_visible_faces(self, umesh):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            c_hit = btypes.c_CrnEdgeHit(tuple(self.point), self.min_dist, None, None)
+
+            is_hit = fastapi.FastAPI.lib.CrnEdgeHit_find_nearest_crn_by_visible_faces(
+                fastapi.byref(c_hit), fastapi.byref(umesh.c_umesh))
+
+            if is_hit:
+                c_hit.update_py_hit(self, umesh)
+            return is_hit
+
+
         from ..utils import intersect_point_line_segment
 
         pt = self.point
@@ -443,7 +456,9 @@ class CrnEdgeHit:
             self.min_dist = min_dist
 
             radial_prev = self.crn.link_loop_radial_prev
-            if utils.is_pair_with_flip(self.crn, radial_prev, umesh.uv) and utils.is_visible_func(umesh.sync)(radial_prev.face):  # fmt: skip
+
+            if (utils.is_pair_with_flip_correction(self.crn, radial_prev, umesh.uv)
+                    and utils.is_visible_func(umesh.sync)(radial_prev.face)):
                 if point_inside_face(pt, radial_prev.face, uv):
                     self.crn = radial_prev
             else:

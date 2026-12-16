@@ -903,7 +903,7 @@ class UNIV_OT_SelectLinked_VIEW3D(Operator):
             if "UV" in self.delimit and not umesh.obj.data.uv_layers:
                 calc_type_ = MeshIslands.calc_with_markseam_non_manifold_iter_ex
 
-            Islands.tag_filter_visible(umesh)
+            umesh.set_visible_faces_tag()
             for isl in calc_type_(umesh):
                 if not utils.all_equal((f.select for f in isl)):
                     umeshes.elem_mode = "FACE"
@@ -3041,7 +3041,7 @@ class UNIV_OT_SelectMode(Operator):
                                 umesh.update_tag = True
                             continue
 
-                        Islands.tag_filter_visible(umesh)
+                        umesh.set_visible_faces_tag()
                         select_get = utils.face_select_get_func(umesh)
                         for faces in Islands.calc_iter_ex(umesh):
                             if not utils.all_equal(faces, select_get):
@@ -3252,7 +3252,7 @@ class UNIV_OT_SelectMode(Operator):
                 umeshes.update_tag = False
 
                 for umesh in umeshes:
-                    Islands.tag_filter_visible(umesh)
+                    umesh.set_visible_faces_tag()
                     select_get = utils.face_select_get_func(umesh)
                     for faces in Islands.calc_iter_ex(umesh):
                         if not utils.all_equal(faces, select_get):

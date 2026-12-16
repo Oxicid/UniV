@@ -15,14 +15,22 @@
 
 #include <assert.h>
 #include <generator>
+#include <iostream>
 #include <numeric>
 #include <ranges>
 #include <utility>
 
-#include "padding.hh"
 
 const float ANGLE_EPS = float(math::AngleRadian::from_degree(0.5f));
 const float AREA_EPS = 0.00001;
+
+/* SPDX-FileCopyrightText: 2026 Oxicid
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+#include "BLI_math_vector_types.hh"
+
+#include "umesh.hh"
 
 struct AdvLine {
   AdvLine *next;
@@ -289,7 +297,29 @@ struct PaddingData {
   float seg_signed_area_uv;
 };
 
-struct Padding2D_ex {
+struct Padding2D {
+  static void extract_data_padding_2d(UMesh *umesh,
+                                      float pad,
+                                      float2 *r_tris,
+                                      int &r_tris_size,
+                                      float2 *r_lines,
+                                      int &r_lines_size)
+  {
+
+    if (umesh->is_full_face_selected()) {
+      Padding2D::extract_data_padding_2d_ex<VisibleType::FullSelected>(
+          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+    }
+    else if (umesh->sync) {
+      Padding2D::extract_data_padding_2d_ex<VisibleType::Sync>(
+          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+    }
+    else {
+      Padding2D::extract_data_padding_2d_ex<VisibleType::NonSync>(
+          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+    }
+  }
+
   template<VisibleType VT>
   static void extract_data_padding_2d_ex(UMesh *umesh,
                                          float pad,
@@ -316,7 +346,7 @@ struct Padding2D_ex {
     for (auto seg_it : Segments::from_all_border_corners_fast_iter<VT>(umesh)) {
       adv_lines.clear();
       circular_points.clear();
-      PaddingData padding_data = Padding2D_ex::get_initialized_lines_from_reduced_segment_by_angle(
+      PaddingData padding_data = Padding2D::get_initialized_lines_from_reduced_segment_by_angle(
           std::move(seg_it), umesh, circular_points, adv_lines);
 
       AdvLine *line = padding_data.line;
@@ -1267,20 +1297,58 @@ struct Padding2D_ex {
   }
 };
 
-void Padding2D::extract_data_padding_2d(
-    UMesh *umesh, float pad, float2 *r_tris, int &r_tris_size, float2 *r_lines, int &r_lines_size)
-{
+extern "C" {
 
-  if (umesh->is_full_face_selected()) {
-    Padding2D_ex::extract_data_padding_2d_ex<VisibleType::FullSelected>(
-        umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+DLL_EXPORT void UniV_extract_data_padding2d(UMesh *umesh,
+                                            const float pad,
+                                            float2 *tris,
+                                            int &r_tris_size,
+                                            float2 *r_lines,
+                                            int &r_lines_size)
+{
+  assert(r_tris_size == 0);
+  assert(r_lines_size == 0);
+
+  Padding2D::extract_data_padding_2d(umesh, pad, tris, r_tris_size, r_lines, r_lines_size);
+
+  int total_tris = poly_to_tri_count(umesh->bm->totface, umesh->bm->totloop);
+
+  /*Each triangle can have 3 lines, the same number of connecting lines, and each line
+   * requires 2 points.*/
+  int max_lines = ((total_tris * 3)     /* Max triangle lines. */
+                   + (total_tris * 3)); /* Max filler lines*/
+  max_lines *= 2;                       /*Line points.*/
+
+  /* Each triangle can have 6 triangles, as well as 3 triangles to fill in,
+   * and each triangle requires 3 points.
+   */
+  int max_tris = ((total_tris * 6)     /* Max tris for tris.*/
+                  + (total_tris * 3)); /* Max filler tris.*/
+  max_tris *= 3;                       /* Max paints for tris.*/
+
+  /*
+   * Sometimes, on non-manifold edges with different face flips, more lines (and possibly
+   * triangles) are needed, but this is a very extreme case that, in theory, should never occur
+   * when using isects. Still, it`s worth keeping in mind.
+   */
+  max_lines *= 2;
+  max_tris *= 2;
+
+  bool is_invalid_tris_size = (r_tris_size) > max_tris;
+  bool is_invalid_lines_size = (r_lines_size) > max_lines;
+
+  if (is_invalid_tris_size || is_invalid_lines_size) [[unlikely]] {
+    if (is_invalid_tris_size) {
+      std::cout << "UniV: Padding Overlay: More then `" << max_tris << "` points for tris given: `"
+                << r_tris_size << "`.\n";
+    }
+    else {
+      std::cout << "UniV: Padding Overlay: More then `" << max_lines
+                << "` points for lines given: `" << r_lines_size << "`.\n";
+    }
+    std::cout << "This error may cause the program to crash. Please make sure you are using the "
+                 "latest version of the add-on, and if the error persists, please submit a bug "
+                 "report with a sample file containing the minimum necessary data.\n\n";
   }
-  else if (umesh->sync) {
-    Padding2D_ex::extract_data_padding_2d_ex<VisibleType::Sync>(
-        umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
-  }
-  else {
-    Padding2D_ex::extract_data_padding_2d_ex<VisibleType::NonSync>(
-        umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
-  }
+}
 }

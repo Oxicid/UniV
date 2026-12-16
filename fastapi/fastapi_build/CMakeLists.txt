@@ -24,16 +24,19 @@ endif()
 
 
 add_library(univ_fastapi SHARED
-    univ_fastapi.cpp
-
+	${CMAKE_SOURCE_DIR}/uversion/uversion.cc
+	
 	${CMAKE_SOURCE_DIR}/utypes/umesh.cc
 	${CMAKE_SOURCE_DIR}/utypes/bbox.cc
+	${CMAKE_SOURCE_DIR}/utypes/island.cc
+	${CMAKE_SOURCE_DIR}/utypes/ray.cc
 	${CMAKE_SOURCE_DIR}/utypes/segment.cc
 	${CMAKE_SOURCE_DIR}/utypes/solver.cc
 	
+	${CMAKE_SOURCE_DIR}/utils/bm_walk.cc
 	${CMAKE_SOURCE_DIR}/utils/umath.cc
 	${CMAKE_SOURCE_DIR}/utils/bm_tag.cc
-	${CMAKE_SOURCE_DIR}/utils/bm_walk.cc
+
 
 	
 	${CMAKE_SOURCE_DIR}/mesh_extract/seams.cc
@@ -71,6 +74,7 @@ add_library(univ_fastapi SHARED
 	${BLENDER_ROOT}/intern/guardedalloc/intern/memory_usage.cc
 	
 	${BLENDER_ROOT}/intern/utfconv/utfconv.cc
+	
 	${BLENDER_ROOT}/extern/wcwidth/wcwidth.c
 	
 	${BMESH_DIR}/intern/bmesh_core.cc
@@ -115,6 +119,20 @@ add_library(univ_fastapi SHARED
 	${BLENLIB}/intern/task_iterator.cc
 )
 
+
+target_sources(univ_fastapi PRIVATE
+	$<$<CONFIG:Debug>:
+		${BLENDER_ROOT}/intern/clog/clog.cc
+		${BLENDER_ROOT}/intern/uriconvert/uri_convert.cc
+		${BLENLIB}/intern/system.cc
+		${BLENLIB}/intern/string.cc
+		$<$<PLATFORM_ID:Windows>:
+			${BLENLIB}/intern/system_win32.cc
+		>
+	>
+)
+
+
 set(INCLUDE_DIRS "")
 if(WIN32)
     list(APPEND INCLUDE_DIRS ${BLENDER_ROOT}/lib/windows_x64/pthreads/include)
@@ -123,6 +141,7 @@ endif()
 target_include_directories(univ_fastapi PRIVATE
 	${BMESH_DIR}
 	${INCLUDE_DIRS}
+	${CMAKE_SOURCE_DIR}/uversion
 	${CMAKE_SOURCE_DIR}/override
 	${CMAKE_SOURCE_DIR}/utypes
 	${CMAKE_SOURCE_DIR}/mesh_extract
@@ -142,71 +161,99 @@ target_include_directories(univ_fastapi PRIVATE
 	${BLENDER_ROOT}/intern/guardedalloc
 	${BLENDER_ROOT}/intern/guardedalloc/intern
 	${BLENDER_ROOT}/intern/atomic
-
+	
+	debug ${BLENDER_ROOT}/intern/clog
+	debug ${BLENDER_ROOT}/intern/uriconvert
+	debug ${BLENDER_ROOT}/intern/utfconv
 	${LIB_BY_OS_FOLDER}/fmt/include
     ${BLENDER_ROOT}/extern/wcwidth/include
 )
 
 
-set(EXTRA_LIBS "")
+target_link_libraries(univ_fastapi PRIVATE
+	$<$<PLATFORM_ID:Windows>:
+		${BLENDER_ROOT}/lib/windows_x64/pthreads/lib/pthreadVC3.lib
+		$<$<CONFIG:Release>: 
+			${LIB_BY_OS_FOLDER}/fmt/lib/fmt.lib
+		>
 
-if(WIN32)
-    list(APPEND EXTRA_LIBS ${BLENDER_ROOT}/lib/windows_x64/pthreads/lib/pthreadVC3.lib)
-    list(APPEND EXTRA_LIBS ${LIB_BY_OS_FOLDER}/fmt/lib/fmt.lib)
-else()
-    list(APPEND EXTRA_LIBS ${LIB_BY_OS_FOLDER}/fmt/lib/libfmt.a)
-endif()
-
-target_link_libraries(univ_fastapi PRIVATE 
-	${EXTRA_LIBS}
+		$<$<CONFIG:Debug>:
+			${LIB_BY_OS_FOLDER}/fmt/lib/fmtd.lib
+			Version.lib
+			Comctl32.lib
+			Dbghelp.lib
+			Shlwapi.lib
+		>
+	>
+	
+	$<$<PLATFORM_ID:Linux>: 
+		${LIB_BY_OS_FOLDER}/fmt/lib/libfmt.a
+	>
 	)
 
 
 if(MSVC)
     target_compile_options(univ_fastapi PRIVATE
-        /O2        # max optimization
-        /Oi        # intrinsic functions
-        /Ot        # optimization for speed (not size)
-        /GL        # LTO (Whole Program Optimization)
-        /arch:AVX  # AVX support (SSE2, AVX, AVX2)
-        /fp:fast   # fast float
-        /Gy        # functions into separate sections (for the linker)
-        /Gw        # data into separate sections
-        /GF        # Eliminate Duplicate Strings
-        /GR        #
-        /MP        # Multiprocessing compilation
+        /utf-8
+		/MP        # Multiprocessing compilation
+		/arch:AVX  # AVX support (SSE2, AVX, AVX2)
+		/GR        #
+		
+		
+		$<$<CONFIG:Debug>:
+			/Od  # Turns off all optimizations in the program and speeds compilation.
+			/Zi  # For debug symbols.
+			/RTC1  # Runtime integer overflow check.
+			/MDd  # Use debug library.
+		>
 
-       # /Zi        # For debug symbols.
-
-    )
+        $<$<CONFIG:Release>:
+			/O2  # max optimization
+			/GL  # LTO (Whole Program Optimization)
+			/fp:fast  # Fast float
+			/Gy  # functions into separate sections (for the linker)
+			/Gw  # data into separate sections
+			/GF  # Eliminate Duplicate Strings
+			/MD  # Use the multithread-specific and DLL-specific version of the runtime library. 
+			/Ot  # optimization for speed (not size)
+			/Oi  # intrinsic functions
+		>
+	)
 
     target_link_options(univ_fastapi PRIVATE
-       # /DEBUG
-        /LTCG      # linker optimization (must be used with /GL)
-        /OPT:REF   # remove unused code
-        /OPT:ICF   # function deduplication
-    )
+        $<$<CONFIG:Debug>:/DEBUG>
 
+        $<$<CONFIG:Release>:
+			/LTCG  # linker optimization (must be used with /GL)
+			/OPT:REF  # remove unused code
+			/OPT:ICF  # function deduplication
+		>
+    )
+	
     # set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /arch:AVX /fp:fast")
 else()
     target_compile_options(univ_fastapi PRIVATE
-        -O3                    # max optimization
-        -flto
-        -mavx                  # AVX support (SSE2, mavx, mavx2)
-        -ffast-math
-        -ffunction-sections
-        -fdata-sections
         -fmerge-all-constants
         -funsigned-char
 
+        $<$<CONFIG:Debug>:-O0>
+        $<$<CONFIG:Debug>:-g>
+
+        $<$<CONFIG:Release>:
+			-O3   # max optimization
+			-flto
+			-mavx   # AVX support (SSE2, mavx, mavx2)
+			-ffast-math
+			-ffunction-sections
+			-fdata-sections
+		>
     )
 
     target_link_options(univ_fastapi PRIVATE
-        -flto=auto
-        -Wl,--gc-sections
+        $<$<CONFIG:Release>:-flto>
+        $<$<CONFIG:Release>:-Wl,--gc-sections>
     )
 
-    # set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -mavx -ffast-math")
 endif()
 
 
@@ -222,7 +269,6 @@ remove_definitions(-DWITH_OPENCOLORIO)
 
 
 if(MSVC)
-	target_compile_options(univ_fastapi PRIVATE /utf-8)
 	
 	target_compile_options(univ_fastapi PRIVATE /wd4005)
 	target_compile_options(univ_fastapi PRIVATE /wd4018)

@@ -18,6 +18,7 @@ template<VisibleType VT>
 inline std::generator<BMLoop *> _get_all_visible_boundary_corners_iter(UMesh *umesh)
 {
   const int uv = umesh->uv;
+  const int sync = umesh->sync;
 
   UMESH_EDGES_ITER(e, umesh)
   {
@@ -25,16 +26,16 @@ inline std::generator<BMLoop *> _get_all_visible_boundary_corners_iter(UMesh *um
       BMLoop *crn_a = e->l;
       BMLoop *crn_b = crn_a->radial_prev;
 
-      if (is_boundary(crn_a, uv, umesh->sync)) {
-        if (is_visible<VT>(crn_a->f)) {
+      if (is_boundary<VT>(crn_a, uv, sync)) {
+        if (is_visible<VT>(crn_a->f, sync)) {
           co_yield crn_a;
         }
-        if (is_visible<VT>(crn_b->f)) {
+        if (is_visible<VT>(crn_b->f, sync)) {
           co_yield crn_b;
         }
       }
       else {
-        if (!is_visible<VT>(crn_a->f)) {
+        if (!is_visible<VT>(crn_a->f, sync)) {
           co_yield crn_b;
         }
       }
@@ -42,7 +43,7 @@ inline std::generator<BMLoop *> _get_all_visible_boundary_corners_iter(UMesh *um
     else {
       EDGE_CORNERS_ITER(crn, e)
       {
-        if (is_visible<VT>(crn->f)) {
+        if (is_visible<VT>(crn->f, sync)) {
           co_yield crn;
         }
       }
@@ -60,7 +61,8 @@ inline std::generator<std::generator<BMLoop *>> from_all_border_corners_fast_ite
     co_yield next_crn;
 
     for (;;) {
-      next_crn = get_linked_forward_boundary_crn_from_boundary<VT>(next_crn->next, umesh->uv);
+      next_crn = get_linked_forward_boundary_crn_from_boundary<VT>(
+          next_crn->next, umesh->uv, umesh->sync);
 
       if (visited[next_crn->head.index]) {
         break;

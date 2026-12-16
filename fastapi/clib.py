@@ -11,7 +11,7 @@ from .. import utypes
 from .. import utils
 from ctypes import c_int, c_float, c_double, c_void_p, c_bool, POINTER, byref
 
-EXPECTED_FASTAPI_VERSION = 7
+EXPECTED_FASTAPI_VERSION = 8
 
 
 class FastAPI:
@@ -20,18 +20,21 @@ class FastAPI:
 
     @classmethod
     def load(cls):
-        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=True)
+        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
             cls.close()
-            print(
-                f"UniV: FastAPI: Expected version {EXPECTED_FASTAPI_VERSION}, given: {cls.lib.version()!r}."
-            )
+            print(f"UniV: FastAPI: Expected version {EXPECTED_FASTAPI_VERSION}, given: {cls.lib.version()!r}.")
             return
+
+        bversion = c_int.in_dll(cls.lib, 'bversion')
+        bversion.value = cls.version_to_int()
 
         cls.failed_version = -1
         cls.init_linear_solver()
         cls.init_extract_data()
+        cls.init_c_umesh()
+        cls.init_c_ray()
 
     @classmethod
     def close(cls):
@@ -183,24 +186,30 @@ class FastAPI:
             )
         return lib
 
+    @staticmethod
+    def version_to_int() -> int:
+        v = bpy.app.version
+        assert all(n <= 99 for n in bpy.app.version)
+        return int(f"{v[0]}{str(v[1]).zfill(2)}{str(v[2]).zfill(2)}")
+
     @classmethod
     def init_linear_solver(cls):
         lib = cls.lib
 
-        # LinearSolver* solver_create(int num_rows, int num_variables, bool least_squares)
-        lib.solver_create.argtypes = (c_int, c_int, c_bool)
-        lib.solver_create.restype = c_void_p
+        # LinearSolver* Solver_create(int num_rows, int num_variables, bool least_squares)
+        lib.Solver_create.argtypes = (c_int, c_int, c_bool)
+        lib.Solver_create.restype = c_void_p
 
-        # void solver_delete(LinearSolver* solver)
-        lib.solver_delete.argtypes = (c_void_p,)
-        lib.solver_delete.restype = None
+        # void Solver_delete(LinearSolver* solver)
+        lib.Solver_delete.argtypes = (c_void_p,)
+        lib.Solver_delete.restype = None
 
-        # void solver_matrix_add(LinearSolver* solver, int row, int col, double value)
-        lib.solver_matrix_add.argtypes = (c_void_p, c_int, c_int, c_double)
-        lib.solver_matrix_add.restype = None
+        # void Solver_matrix_add(LinearSolver* solver, int row, int col, double value)
+        lib.Solver_matrix_add.argtypes = (c_void_p, c_int, c_int, c_double)
+        lib.Solver_matrix_add.restype = None
 
-        # void solver_matrix_add_angles(LinearSolver* solver, int row, double a1, double a2, double a3, int v1_id, int v2_id, int v3_id)
-        lib.solver_matrix_add_angles.argtypes = (
+        # void Solver_matrix_add_angles(LinearSolver* solver, int row, double a1, double a2, double a3, int v1_id, int v2_id, int v3_id)
+        lib.Solver_matrix_add_angles.argtypes = (
             c_void_p,
             c_int,
             c_double,
@@ -211,27 +220,27 @@ class FastAPI:
             c_int,
             c_double,
         )
-        lib.solver_matrix_add_angles.restype = None
+        lib.Solver_matrix_add_angles.restype = None
 
-        # void solver_right_hand_side_add(LinearSolver* solver, int index, double value)
-        lib.solver_right_hand_side_add.argtypes = (c_void_p, c_int, c_double)
-        lib.solver_right_hand_side_add.restype = None
+        # void Solver_right_hand_side_add(LinearSolver* solver, int index, double value)
+        lib.Solver_right_hand_side_add.argtypes = (c_void_p, c_int, c_double)
+        lib.Solver_right_hand_side_add.restype = None
 
-        # void solver_lock_variable(LinearSolver* solver, int index, double value)
-        lib.solver_lock_variable.argtypes = (c_void_p, c_int, c_double)
-        lib.solver_lock_variable.restype = None
+        # void Solver_lock_variable(LinearSolver* solver, int index, double value)
+        lib.Solver_lock_variable.argtypes = (c_void_p, c_int, c_double)
+        lib.Solver_lock_variable.restype = None
 
-        # double solver_variable_get(LinearSolver* solver, int index)
-        lib.solver_variable_get.argtypes = (c_void_p, c_int)
-        lib.solver_variable_get.restype = c_double
+        # double Solver_variable_get(LinearSolver* solver, int index)
+        lib.Solver_variable_get.argtypes = (c_void_p, c_int)
+        lib.Solver_variable_get.restype = c_double
 
-        # void solver_variable_set(LinearSolver* solver, int index, double value)
-        lib.solver_variable_set.argtypes = (c_void_p, c_int, c_double)
-        lib.solver_variable_set.restype = None
+        # void Solver_variable_set(LinearSolver* solver, int index, double value)
+        lib.Solver_variable_set.argtypes = (c_void_p, c_int, c_double)
+        lib.Solver_variable_set.restype = None
 
-        # bool solver_solve(LinearSolver* solver)
-        lib.solver_solve.argtypes = (c_void_p,)
-        lib.solver_solve.restype = c_bool
+        # bool Solver_solve(LinearSolver* solver)
+        lib.Solver_solve.argtypes = (c_void_p,)
+        lib.Solver_solve.restype = c_bool
 
     @classmethod
     def init_extract_data(cls):
@@ -293,6 +302,55 @@ class FastAPI:
             POINTER(c_int),
         )
         lib.UniV_extract_data_padding2d.restype = None
+
+    @classmethod
+    def init_c_umesh(cls):
+        lib = cls.lib
+
+        c_bmesh_methods = [
+            "UMesh_has_full_selected_uv_faces",
+            "UMesh_has_partial_selected_3d_edges",
+            "UMesh_has_partial_selected_uv_faces",
+            "UMesh_has_partial_selected_uv_edges",
+            "UMesh_has_partial_selected_uv_verts",
+            "UMesh_has_selected_uv_faces",
+            "UMesh_has_selected_uv_edges",
+            "UMesh_has_selected_uv_verts",
+            "UMesh_has_visible_uv_faces",
+        ]
+        for c_method in c_bmesh_methods:
+            c_umesh_method = getattr(lib, c_method)
+            c_umesh_method.argtypes = (POINTER(btypes.c_UMesh), )
+            c_umesh_method.restype = c_bool
+
+        # Tag methods.
+        lib.UMesh_set_corners_tag.argtypes = (POINTER(btypes.c_UMesh), c_bool)
+        lib.UMesh_set_corners_tag.restype = None
+
+        lib.UMesh_set_faces_tag.argtypes = (POINTER(btypes.c_UMesh), c_bool)
+        lib.UMesh_set_faces_tag.restype = None
+
+        lib.UMesh_set_visible_faces_tag.argtypes = (POINTER(btypes.c_UMesh), )
+        lib.UMesh_set_visible_faces_tag.restype = None
+
+        lib.UMesh_set_selected_faces_tag.argtypes = (POINTER(btypes.c_UMesh), )
+        lib.UMesh_set_selected_faces_tag.restype = None
+
+        lib.UMesh_set_non_selected_faces_tag.argtypes = (POINTER(btypes.c_UMesh), )
+        lib.UMesh_set_non_selected_faces_tag.restype = None
+
+        lib.UMesh_set_tag_by_visible_corners.argtypes = (POINTER(btypes.c_UMesh), )
+        lib.UMesh_set_tag_by_visible_corners.restype = None
+
+
+    @classmethod
+    def init_c_ray(cls):
+        lib = cls.lib
+
+        # Tag methods.
+        lib.CrnEdgeHit_find_nearest_crn_by_visible_faces.argtypes = (POINTER(btypes.c_CrnEdgeHit), POINTER(btypes.c_UMesh))
+        lib.CrnEdgeHit_find_nearest_crn_by_visible_faces.restype = c_bool
+
 
 
 class ExtractData:
@@ -425,37 +483,37 @@ class LinearSolver:
         return cls(num_rows, num_variables, least_squares)
 
     def __init__(self, num_rows: int, num_variables: int, least_squares: bool = False):
-        self._handle = FastAPI.lib.solver_create(num_rows, num_variables, least_squares)
+        self._handle = FastAPI.lib.Solver_create(num_rows, num_variables, least_squares)
         if not self._handle:
             raise RuntimeError("Failed to create native LinearSolver")
         self.num_rows = num_rows
         self.num_variables = num_variables
 
     def matrix_add(self, row: int, col: int, value: float) -> None:
-        FastAPI.lib.solver_matrix_add(self._handle, row, col, value)
+        FastAPI.lib.Solver_matrix_add(self._handle, row, col, value)
 
     def matrix_add_angles(self, row: int, a1: float, a2: float, a3: float, v1_id: int, v2_id: int, v3_id: int, w: float) -> None:  # fmt: skip
-        FastAPI.lib.solver_matrix_add_angles(self._handle, row, a1, a2, a3, v1_id, v2_id, v3_id, w)
+        FastAPI.lib.Solver_matrix_add_angles(self._handle, row, a1, a2, a3, v1_id, v2_id, v3_id, w)
 
     def right_hand_side_add(self, index: int, value: float) -> None:
-        FastAPI.lib.solver_right_hand_side_add(self._handle, index, value)
+        FastAPI.lib.Solver_right_hand_side_add(self._handle, index, value)
 
     def lock_variable(self, index: int, value: float) -> None:
-        FastAPI.lib.solver_lock_variable(self._handle, index, value)
+        FastAPI.lib.Solver_lock_variable(self._handle, index, value)
 
     def variable_get(self, index: int) -> float:
-        return FastAPI.lib.solver_variable_get(self._handle, index)
+        return FastAPI.lib.Solver_variable_get(self._handle, index)
 
     def variable_set(self, index: int, value: float) -> None:
-        FastAPI.lib.solver_variable_set(self._handle, index, value)
+        FastAPI.lib.Solver_variable_set(self._handle, index, value)
 
     def solve(self) -> bool:
-        return FastAPI.lib.solver_solve(self._handle)
+        return FastAPI.lib.Solver_solve(self._handle)
 
     def close(self) -> None:
         if self._handle:
             try:
-                FastAPI.lib.solver_delete(self._handle)
+                FastAPI.lib.Solver_delete(self._handle)
             finally:
                 self._handle = None
 

@@ -70,14 +70,15 @@ template<typename T> bool all_equal(const Vector<T> &values)
 
 template<typename T> float calc_signed_area_uv_from_points(Vector<T> &points)
 {
-  assert(values.size() != 0);
-
   float area = 0.0;
   float2 first_crn_co;
+
   if constexpr (std::is_pointer_v<T>) {
+    assert(points->size() != 0);
     first_crn_co = *points.last();
   }
   else {
+    assert(points.size() != 0);
     first_crn_co = points.last();
   }
 

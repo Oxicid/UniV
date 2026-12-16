@@ -125,7 +125,7 @@ class MeshIsland:
         return f"Faces count = {len(self.faces)}"
 
 
-class MeshIslandsBase(island.IslandsBaseTagFilterPre, island.IslandsBaseTagFilterPost):
+class MeshIslandsBase(island.IslandsBaseTagFilterPost):
 
     @classmethod
     def calc_without_seams_iter_ex(cls, umesh: UMesh):
@@ -329,7 +329,7 @@ class MeshIslands(MeshIslandsBase):
     def calc_selected(cls, umesh: UMesh, *, with_seams=True):
         if umesh.is_full_face_deselected:
             return cls([], umesh)
-        cls.tag_filter_selected(umesh)
+        umesh.set_selected_faces_tag()
 
         calc_iter_ex: typing.Callable = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -338,7 +338,7 @@ class MeshIslands(MeshIslandsBase):
 
     @classmethod
     def calc_extended(cls, umesh: _umesh.UMesh, *, with_seams=True):
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex: typing.Callable = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -367,7 +367,7 @@ class MeshIslands(MeshIslandsBase):
             if umesh.is_full_edge_deselected:
                 return cls([], umesh)
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex: typing.Callable = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -406,7 +406,7 @@ class MeshIslands(MeshIslandsBase):
             if umesh.is_full_edge_deselected:
                 return cls([], umesh)
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -430,7 +430,7 @@ class MeshIslands(MeshIslandsBase):
             if umesh.is_full_face_selected:
                 return cls([], umesh)
 
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -444,7 +444,7 @@ class MeshIslands(MeshIslandsBase):
 
     @classmethod
     def calc_visible(cls, umesh: _umesh.UMesh, *, with_seams=True):
-        cls.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         calc_iter_ex = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
@@ -458,8 +458,7 @@ class MeshIslands(MeshIslandsBase):
         if umesh.sync and umesh.is_full_face_selected:
             return cls([], umesh)
 
-        cls.tag_filter_non_selected(umesh)
-
+        umesh.set_non_selected_faces_tag()
         calc_iter_ex: typing.Callable = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )
@@ -468,7 +467,7 @@ class MeshIslands(MeshIslandsBase):
 
     @classmethod
     def calc_with_hidden(cls, umesh: _umesh.UMesh, *, with_seams=True) -> "typing.Self":
-        cls.tag_filter_all(umesh)
+        umesh.set_faces_tag(state=True)
         calc_iter_ex = (
             cls.calc_with_markseam_iter_ex if with_seams else cls.calc_without_seams_iter_ex
         )

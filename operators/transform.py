@@ -1823,7 +1823,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
     @staticmethod
     def calc_visible_flipped_islands(umesh, *, with_seams=True):
         uv = umesh.uv
-        Islands.tag_filter_visible(umesh)
+        umesh.set_visible_faces_tag()
 
         for f in umesh.bm.faces:
             if f.tag:
@@ -1839,7 +1839,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
         if umesh.is_full_face_deselected:
             return Islands()
 
-        Islands.tag_filter_selected(umesh)
+        umesh.set_selected_faces_tag()
 
         for f in umesh.bm.faces:
             if f.tag:
