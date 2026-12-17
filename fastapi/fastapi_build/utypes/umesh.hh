@@ -262,6 +262,81 @@ inline bool is_face_selected(BMFace *f, UMesh *umesh [[maybe_unused]])
   }
 };
 
+/* Get UV face selection without visible check. */
+template<SelectType ST = SelectType::RuntimeCheck>
+inline bool is_face_selected_simple(BMFace *f, UMesh *umesh [[maybe_unused]])
+{
+  assert(umesh != nullptr);
+
+  [[maybe_unused]] int select_offset;
+  switch (ST) {
+    case SelectType::RuntimeCheck: {
+      if (USE_GENERIC_UV_SYNC) [[likely]] {
+        if (umesh->sync_valid or !umesh->sync) [[likely]] {
+          return (BM_elem_flag_test(f, BM_ELEM_SELECT_UV));
+        }
+        else {
+          return (BM_elem_flag_test(f, BM_ELEM_SELECT));
+        };
+      }
+      else {
+        /* Legacy case. */
+        if (umesh->sync) {
+          return (BM_elem_flag_test(f, BM_ELEM_SELECT));
+        }
+        else {
+          if (umesh->elem_mode != BMElemMode::Edge or USE_OLDEST_LEGACY_NONSYNC) {
+            select_offset = umesh->uv_vert_select;
+          }
+          else {
+            select_offset = umesh->uv_edge_select;
+          };
+          assert(select_offset >= 0);
+          if (select_offset <= -1) [[unlikely]] {
+            return false;
+          }
+          FACE_CORNERS_ITER(crn, f)
+          {
+            if (!get_cd_bool_data(crn, select_offset)) {
+              return false;
+            }
+          };
+          return true;
+        };
+      };
+    };
+    case SelectType::ValidSync:
+    case SelectType::NonSync: {
+      return (BM_elem_flag_test(f, BM_ELEM_SELECT_UV));
+    };
+    case (SelectType::InvalidSync): {
+      return (BM_elem_flag_test(f, BM_ELEM_SELECT));
+    };
+    case (SelectType::NonSyncLegacy): {
+      if (umesh->elem_mode != BMElemMode::Edge or USE_OLDEST_LEGACY_NONSYNC) {
+        select_offset = umesh->uv_vert_select;
+      }
+      else {
+        select_offset = umesh->uv_edge_select;
+      }
+      assert(select_offset >= 0);
+      if (select_offset <= -1) {
+        return false;
+      }
+
+      FACE_CORNERS_ITER(crn, f)
+      {
+        if (!get_cd_bool_data(crn, select_offset)) {
+          return false;
+        };
+      }
+      return true;
+    };
+    default:
+      std::unreachable();
+  }
+};
+
 /* Get UV Edge Selection.
  * NOTE: This does not check whether the face is visible.
  * It is necessary to check its visibility yourself.
@@ -350,6 +425,76 @@ inline bool is_edge_selected(BMLoop *crn, UMesh *umesh [[maybe_unused]])
   }
 };
 
+/* Get UV edge selection without visible check. */
+template<SelectType ST = SelectType::RuntimeCheck>
+inline bool is_edge_selected_simple(BMLoop *crn, UMesh *umesh [[maybe_unused]])
+{
+
+  [[maybe_unused]] int select_offset;
+  switch (ST) {
+    case (SelectType::RuntimeCheck): {
+      if (USE_GENERIC_UV_SYNC) [[likely]] {
+        if (umesh->sync_valid or !umesh->sync) [[likely]] {
+          return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV_EDGE));
+        }
+        else {
+          /* Invalid sync case. */
+          return (BM_elem_flag_test(crn->e, BM_ELEM_SELECT));
+        };
+      }
+      else {
+        /* Legacy case. */
+        if (umesh->sync) {
+          return (BM_elem_flag_test(crn->e, BM_ELEM_SELECT));
+        }
+        else {
+          if (USE_OLDEST_LEGACY_NONSYNC) [[unlikely]] {
+            assert(umesh->uv_vert_select >= 0);
+            if (umesh->uv_vert_select <= -1) [[unlikely]] {
+              return false;
+            }
+            return (get_cd_bool_data(crn, umesh->uv_vert_select) and
+                    get_cd_bool_data(crn->next, umesh->uv_vert_select));
+          }
+          else {
+            assert(umesh->uv_edge_select >= 0);
+            if (umesh->uv_edge_select <= -1) [[unlikely]] {
+              return false;
+            }
+            return (get_cd_bool_data(crn, umesh->uv_edge_select));
+          };
+        };
+      };
+    }
+    case (SelectType::ValidSync):
+    case (SelectType::NonSync): {
+      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV_EDGE));
+    };
+    case (SelectType::InvalidSync): {
+      return (BM_elem_flag_test(crn->e, BM_ELEM_SELECT));
+    };
+    case (SelectType::NonSyncLegacy): {
+      if (USE_OLDEST_LEGACY_NONSYNC) [[unlikely]] {
+        assert(umesh->uv_vert_select >= 0);
+        if (umesh->uv_vert_select <= -1) [[unlikely]] {
+          return false;
+        }
+        return (get_cd_bool_data(crn, umesh->uv_vert_select) and
+                get_cd_bool_data(crn->next, umesh->uv_vert_select));
+      }
+      else {
+        assert(umesh->uv_edge_select >= 0);
+        if (umesh->uv_edge_select <= -1) [[unlikely]] {
+          return false;
+        }
+        return (get_cd_bool_data(crn, umesh->uv_edge_select));
+      };
+    }
+    default:
+      std::unreachable();
+  }
+};
+
 /* Get UV Vert Selection.
  * NOTE: This does not check whether the face is visible.
  * It is necessary to check its visibility yourself.
@@ -406,6 +551,57 @@ inline bool is_vert_selected(BMLoop *crn, UMesh *umesh [[maybe_unused]])
       else {
         return (BM_elem_flag_test(crn->v, BM_ELEM_SELECT));
       };
+    };
+    case (SelectType::NonSyncLegacy): {
+      assert(umesh->uv_vert_select >= 0);
+      if (umesh->uv_vert_select <= -1) [[unlikely]] {
+        return false;
+      }
+      return get_cd_bool_data(crn, umesh->uv_vert_select);
+    }
+    default:
+      std::unreachable();
+  }
+};
+
+/* Get UV vertex selection without visible check. */
+template<SelectType ST = SelectType::RuntimeCheck>
+inline bool is_vert_selected_simple(BMLoop *crn, UMesh *umesh [[maybe_unused]])
+{
+
+  [[maybe_unused]] int select_offset;
+  switch (ST) {
+    case (SelectType::RuntimeCheck): {
+      if (USE_GENERIC_UV_SYNC) [[likely]] {
+        if (umesh->sync_valid or !umesh->sync) [[likely]] {
+          return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV));
+        }
+        else {
+          /* Invalid sync case. */
+          return (BM_elem_flag_test(crn->v, BM_ELEM_SELECT));
+        };
+      }
+      else {
+        /* Legacy case. */
+        if (umesh->sync) {
+          return (BM_elem_flag_test(crn->v, BM_ELEM_SELECT));
+        }
+        else {
+          assert(umesh->uv_vert_select >= 0);
+          if (umesh->uv_vert_select <= -1) [[unlikely]] {
+            return false;
+          }
+
+          return (get_cd_bool_data(crn, umesh->uv_vert_select));
+        };
+      }
+    }
+    case (SelectType::ValidSync):
+    case (SelectType::NonSync): {
+      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV_EDGE));
+    };
+    case (SelectType::InvalidSync): {
+      return (BM_elem_flag_test(crn->v, BM_ELEM_SELECT));
     };
     case (SelectType::NonSyncLegacy): {
       assert(umesh->uv_vert_select >= 0);

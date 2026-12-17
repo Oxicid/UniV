@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Oxicid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-
 import bpy  # noqa
 import bmesh
 import math
@@ -18,6 +17,7 @@ from mathutils.geometry import area_tri
 
 from bmesh.types import BMFace, BMLoop
 
+from ctypes import byref
 from .. import utils
 from ..utils import umath
 from . import umesh as _umesh
@@ -347,6 +347,19 @@ class AdvIsland:
         self.sequence = []
 
     def move(self, delta: Vector) -> bool:
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+
+                c_delta = btypes.vec2f()
+                c_delta.x = delta.x
+                c_delta.y = delta.y
+
+                return fastapi.FastAPI.lib.PyAdvIsland_move(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_delta)
+
         if umath.vec_isclose_to_zero(delta):
             return False
 
@@ -363,6 +376,22 @@ class AdvIsland:
 
     def scale(self, scale: Vector, pivot: Vector) -> bool:
         """Scale a list of faces by pivot"""
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                c_scale = btypes.vec2f()
+                c_scale.x = scale.x
+                c_scale.y = scale.y
+
+                c_pivot = btypes.vec2f()
+                c_pivot.x = pivot.x
+                c_pivot.y = pivot.y
+
+                return fastapi.FastAPI.lib.PyAdvIsland_scale(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale, c_pivot)
+
         if umath.vec_isclose_to_uniform(scale):
             return False
         diff = pivot - pivot * scale
@@ -373,6 +402,65 @@ class AdvIsland:
                 crn_co = crn[uv].uv
                 crn_co *= scale
                 crn_co += diff
+        return True
+
+    def scale_with_move(self, scale: Vector, delta: Vector, pivot: Vector) -> bool:
+        """Scale a list of faces by pivot"""
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                c_scale = btypes.vec2f()
+                c_scale.x = scale.x
+                c_scale.y = scale.y
+
+                c_delta = btypes.vec2f()
+                c_delta.x = delta.x
+                c_delta.y = delta.y
+
+                c_pivot = btypes.vec2f()
+                c_pivot.x = pivot.x
+                c_pivot.y = pivot.y
+
+                return fastapi.FastAPI.lib.PyAdvIsland_scale_with_move(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale, c_delta, c_pivot)
+
+        if umath.vec_isclose_to_uniform(scale) and umath.vec_isclose_to_zero(delta):
+            return False
+        diff = pivot - pivot * scale
+        diff += delta
+
+        uv = self.umesh.uv
+        for face in self.faces:
+            for crn in face.loops:
+                crn_co = crn[uv].uv
+                crn_co *= scale
+                crn_co += diff
+        return True
+
+    def scale_simple(self, scale: Vector) -> bool:
+        """Scale a list of faces by world center"""
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+
+                c_scale = btypes.vec2f()
+                c_scale.x = scale.x
+                c_scale.y = scale.y
+
+                return fastapi.FastAPI.lib.PyAdvIsland_scale_simple(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale)
+
+        if umath.vec_isclose_to_uniform(scale):
+            return False
+
+        uv = self.umesh.uv
+        for face in self.faces:
+            for crn in face.loops:
+                crn[uv].uv *= scale
         return True
 
     def set_texel(self, texel: float, texture_size: float | int):
@@ -392,6 +480,17 @@ class AdvIsland:
         :param pivot: Pivot
         :param aspect: Aspect Ratio = Width / Height
         """
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                c_pivot = btypes.vec2f()
+                c_pivot.x = pivot.x
+                c_pivot.y = pivot.y
+                return fastapi.FastAPI.lib.PyAdvIsland_rotate(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), angle, c_pivot, aspect)
+
         if math.isclose(angle, 0, abs_tol=0.0001):
             return False
         uv = self.umesh.uv
@@ -419,6 +518,14 @@ class AdvIsland:
 
     def rotate_simple(self, angle: float, aspect: float = 1.0) -> bool:
         """Rotate a list of faces by angle (in radians) around a world center"""
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_rotate_simple(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), angle, aspect)
+
         if math.isclose(angle, 0, abs_tol=0.0001):
             return False
 
@@ -545,6 +652,21 @@ class AdvIsland:
         return False
 
     def calc_bbox(self) -> BBox:
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                c_bb = fastapi.FastAPI.lib.PyAdvIsland_calc_bbox(
+                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+                xmin = c_bb.xmin
+                ymin = c_bb.xmax  # TODO: Implement c_BBox instead rctf
+                xmax = c_bb.ymin
+                ymax = c_bb.ymax
+                self._bbox = BBox(xmin, xmax, ymin, ymax)
+                return self._bbox
+
+
         if self.convex_coords:
             self._bbox = BBox.calc_bbox(self.convex_coords)
         elif self.flat_coords:
@@ -669,31 +791,6 @@ class AdvIsland:
         #  (using pinned triangles and their weighted area), and use that to control flipping.
         return self.calc_signed_area() < 0.0
 
-    def scale_with_move(self, scale: Vector, delta: Vector, pivot: Vector) -> bool:
-        """Scale a list of faces by pivot"""
-        if umath.vec_isclose_to_uniform(scale) and umath.vec_isclose_to_zero(delta):
-            return False
-        diff = pivot - pivot * scale
-        diff += delta
-
-        uv = self.umesh.uv
-        for face in self.faces:
-            for crn in face.loops:
-                crn_co = crn[uv].uv
-                crn_co *= scale
-                crn_co += diff
-        return True
-
-    def scale_simple(self, scale: Vector) -> bool:
-        """Scale a list of faces by world center"""
-        if umath.vec_isclose_to_uniform(scale):
-            return False
-
-        uv = self.umesh.uv
-        for face in self.faces:
-            for crn in face.loops:
-                crn[uv].uv *= scale
-        return True
 
     def set_tag(self, tag=True):
         if tag:
@@ -725,25 +822,17 @@ class AdvIsland:
                 for crn in f.loops:
                     crn.tag = is_boundary(crn)
 
-    if USE_GENERIC_UV_SYNC:
 
-        def set_selected_crn_edge_tag(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
-                for f in self:
-                    for crn in f.loops:
-                        crn.tag = crn.edge.select
-            else:
+    def set_selected_crn_edge_tag(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            for f in self:
+                for crn in f.loops:
+                    crn.tag = crn.edge.select
+        else:
+            if USE_GENERIC_UV_SYNC:
                 for f in self:
                     for crn in f.loops:
                         crn.tag = crn.uv_select_edge
-
-    else:
-
-        def set_selected_crn_edge_tag(self):
-            if self.umesh.sync:
-                for f in self:
-                    for crn in f.loops:
-                        crn.tag = crn.edge.select
             else:
                 uv = self.umesh.uv
                 for f in self:
@@ -775,49 +864,15 @@ class AdvIsland:
                     crn[uv].pin_uv = state
             return None
 
-    if USE_GENERIC_UV_SYNC:
 
-        def calc_selected_edge_corners_iter(self):
-            if self.umesh.sync and not self.umesh.sync_valid:
-                return (crn for f in self for crn in f.loops if crn.edge.select)
-            else:
-                return (crn for f in self for crn in f.loops if crn.uv_select_edge)
-
-    else:
-
-        def calc_selected_edge_corners_iter(self):
-            if self.umesh.sync:
-                return (crn for f in self for crn in f.loops if crn.edge.select)
-            else:
-                uv = self.umesh.uv
-                return (crn for f in self for crn in f.loops if crn[uv].select_edge)
-
-    def tag_selected_corner_verts_by_verts(self, umesh):
-        corners = (_crn for f in self for _crn in f.loops)
-
-        if umesh.sync:
-            if umesh.is_full_vert_selected:
-                for crn in corners:
-                    crn.tag = True
-            else:
-                for crn in corners:
-                    crn.tag = crn.vert.select
+    def calc_selected_edge_corners_iter(self):
+        if self.umesh.sync and not self.umesh.sync_valid:
+            return (crn for f in self for crn in f.loops if crn.edge.select)
+        if USE_GENERIC_UV_SYNC:
+            return (crn for f in self for crn in f.loops if crn.uv_select_edge)
         else:
             uv = self.umesh.uv
-            for f in self.umesh.bm.faces:
-                for crn in f.loops:
-                    crn.tag = crn[uv].select
-
-    def is_flipped(self) -> bool:
-        uv = self.umesh.uv
-        for f in self.faces:
-            area = 0.0
-            uvs: list[Vector] = [crn[uv].uv for crn in f.loops]
-            for i in range(len(uvs)):
-                area += uvs[i - 1].cross(uvs[i])
-            if area < 0:
-                return True
-        return False
+            return (crn for f in self for crn in f.loops if crn[uv].select_edge)
 
     def calc_signed_area(self) -> float:
         uv = self.umesh.uv
@@ -900,6 +955,13 @@ class AdvIsland:
     # Selection Check Start.
     ##################################################
     def is_full_face_selected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return all(f.select for f in self)
 
@@ -910,6 +972,14 @@ class AdvIsland:
             return all(crn[uv].select for f in self for crn in f.loops)
 
     def is_full_face_deselected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                # print(f"ob_item address: {ctypes.addressof(c_list.ob_item.contents):#x}")
+                return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(f.select for f in self)
 
@@ -920,6 +990,13 @@ class AdvIsland:
             return not any(crn[uv].select for f in self for crn in f.loops)
 
     def is_full_edge_deselected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_full_edge_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(e.select for f in self for e in f.edges)
 
@@ -930,6 +1007,13 @@ class AdvIsland:
             return not any(crn[uv].select_edge for f in self for crn in f.loops)
 
     def is_full_vert_deselected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_full_vert_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(v.select for f in self for v in f.verts)
 
@@ -949,6 +1033,13 @@ class AdvIsland:
                 return self.is_full_face_deselected()
 
     def is_partial_vert_selected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_vert_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(v.select for face in self for v in face.verts)
 
@@ -959,6 +1050,13 @@ class AdvIsland:
             return not utils.all_equal(crn[uv].select for face in self for crn in face.loops)
 
     def is_partial_edge_selected(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_edge_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(e.select for face in self for e in face.edges)
 
@@ -971,6 +1069,13 @@ class AdvIsland:
             return not utils.all_equal(crn[uv].select_edge for face in self for crn in face.loops)
 
     def is_partial_face_selected(self) -> bool:
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            if isinstance(self.faces, list):
+                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_face_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(f.select for f in self)
 
@@ -1787,6 +1892,7 @@ class Islands(IslandsBase):
         for island in self.islands:
             island.calc_flat_coords(save_triplet)
 
+    # TODO: Rename to calc_triplet
     def calc_flat_uv_coords(self, save_triplet=False):
         self.calc_flat_coords(save_triplet)
 

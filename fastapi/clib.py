@@ -9,9 +9,9 @@ import ctypes
 from .. import btypes
 from .. import utypes
 from .. import utils
-from ctypes import c_int, c_float, c_double, c_void_p, c_bool, POINTER, byref
+from ctypes import c_int, c_float, c_double, c_void_p, c_bool, c_ssize_t, POINTER, byref
 
-EXPECTED_FASTAPI_VERSION = 8
+EXPECTED_FASTAPI_VERSION = 9
 
 
 class FastAPI:
@@ -20,7 +20,7 @@ class FastAPI:
 
     @classmethod
     def load(cls):
-        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
+        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=True)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
             cls.close()
@@ -30,10 +30,14 @@ class FastAPI:
         bversion = c_int.in_dll(cls.lib, 'bversion')
         bversion.value = cls.version_to_int()
 
+        Py_BM_elem_offset = ctypes.c_size_t.in_dll(cls.lib, 'Py_BM_elem_offset')
+        Py_BM_elem_offset.value = getattr(btypes.BPy_BMElem.ele, "offset")
+
         cls.failed_version = -1
         cls.init_linear_solver()
         cls.init_extract_data()
         cls.init_c_umesh()
+        cls.init_c_island()
         cls.init_c_ray()
 
     @classmethod
@@ -342,6 +346,41 @@ class FastAPI:
         lib.UMesh_set_tag_by_visible_corners.argtypes = (POINTER(btypes.c_UMesh), )
         lib.UMesh_set_tag_by_visible_corners.restype = None
 
+    @classmethod
+    def init_c_island(cls):
+        lib = cls.lib
+
+        c_py_islands_methods = [
+            "PyAdvIsland_is_full_face_selected", "PyAdvIsland_is_full_edge_selected", "PyAdvIsland_is_full_vert_selected",
+            "PyAdvIsland_is_full_face_deselected", "PyAdvIsland_is_full_edge_deselected", "PyAdvIsland_is_full_vert_deselected",
+            "PyAdvIsland_is_partial_face_selected", "PyAdvIsland_is_partial_edge_selected", "PyAdvIsland_is_partial_vert_selected",
+        ]
+
+        for c_method in c_py_islands_methods:
+            c_umesh_method = getattr(lib, c_method)
+            c_umesh_method.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh))
+            c_umesh_method.restype = c_bool
+
+        lib.PyAdvIsland_calc_bbox.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh))
+        lib.PyAdvIsland_calc_bbox.restype = btypes.rctf
+
+        lib.PyAdvIsland_move.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f)
+        lib.PyAdvIsland_move.restype = c_bool
+
+        lib.PyAdvIsland_rotate.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), c_float, btypes.vec2f, c_float)
+        lib.PyAdvIsland_rotate.restype = c_bool
+
+        lib.PyAdvIsland_rotate_simple.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), c_float, c_float)
+        lib.PyAdvIsland_rotate_simple.restype = c_bool
+
+        lib.PyAdvIsland_scale.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f)
+        lib.PyAdvIsland_scale.restype = c_bool
+
+        lib.PyAdvIsland_scale_simple.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f)
+        lib.PyAdvIsland_scale_simple.restype = c_bool
+
+        lib.PyAdvIsland_scale_with_move.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f, btypes.vec2f)
+        lib.PyAdvIsland_scale_with_move.restype = c_bool
 
     @classmethod
     def init_c_ray(cls):

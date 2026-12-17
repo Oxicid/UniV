@@ -19,6 +19,26 @@ class c_UMesh(ctypes.Structure):
                 ("uv_edge_select", c_int),
                 )
 
+    def info(self):
+        info_(self)
+
+    if bpy.app.version >= (5, 0, 0):
+        def update_offsets(self, umesh):
+            uv = umesh.uv
+            if uv:
+                self.uv = BPy_BMLayerItem.get_uv_offset(uv)  # noqa
+                self.pinuv = umesh.c_bm_p.contents.ldata.get_pin_and_select_offsets(uv.name)[0] # noqa
+    else:
+        def update_offsets(self, umesh):
+            uv = umesh.uv
+            if uv:
+                self._c_umesh.uv = BPy_BMLayerItem.get_uv_offset(uv)
+                pn, vs, es = umesh.c_bm_p.contents.ldata.get_pin_and_select_offsets(uv.name)
+                self.pinuv = pn  # noqa
+                self.uv_vert_select = vs  # noqa
+                self.uv_edge_select = es  # noqa
+
+
 class c_CrnEdgeHit(ctypes.Structure):
     _fields_ = (
         ("point", c_float*2),

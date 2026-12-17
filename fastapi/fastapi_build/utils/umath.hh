@@ -31,6 +31,25 @@ inline float isclose(float a, float b, float abs_tol)
 {
   return fabs(b - a) <= abs_tol;
 }
+
+inline bool vec_isclose_to_zero(float2 delta, float abs_tol = 0.00001f)
+{
+  return math::is_zero(delta, abs_tol);
+}
+inline bool vec_isclose_to_zero(float3 delta, float abs_tol = 0.00001f)
+{
+  return math::is_zero(delta, abs_tol);
+}
+
+inline bool vec_isclose_to_uniform(float2 delta, float abs_tol = 0.00001f)
+{
+  return math::is_equal(delta, float2(1.0f, 1.0f), abs_tol);
+}
+inline bool vec_isclose_to_uniform(float3 delta, float abs_tol = 0.00001f)
+{
+  return math::is_equal(delta, float3(1.0f, 1.0f, 1.0f), abs_tol);
+}
+
 template<typename T>
 inline bool rotate_2d(Vector<T> &points, float angle, float2 pivot, float aspect = 1.0f)
 {
@@ -42,7 +61,7 @@ inline bool rotate_2d(Vector<T> &points, float angle, float2 pivot, float aspect
     rot_matrix[1][0] = rot_matrix[1][0] * aspect;
     rot_matrix[0][1] = rot_matrix[0][1] / aspect;
   }
-  float2 diff = pivot - (rot_matrix * pivot);
+  float2 diff = pivot - (pivot * rot_matrix);
   for (auto &pt : points) {
     if constexpr (std::is_pointer_v<T>) {
       *pt = (*pt * rot_matrix) + diff;

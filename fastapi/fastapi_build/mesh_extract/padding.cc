@@ -20,7 +20,6 @@
 #include <ranges>
 #include <utility>
 
-
 const float ANGLE_EPS = float(math::AngleRadian::from_degree(0.5f));
 const float AREA_EPS = 0.00001;
 
@@ -305,22 +304,31 @@ struct Padding2D {
                                       float2 *r_lines,
                                       int &r_lines_size)
   {
+    auto extract_data_padding_2d_ex = [&]<bool use_aspect>() {
+      if (umesh->is_full_face_selected()) {
+        Padding2D::extract_data_padding_2d_ex<VisibleType::FullSelected, use_aspect>(
+            umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+      }
+      else if (umesh->sync) {
+        Padding2D::extract_data_padding_2d_ex<VisibleType::Sync, use_aspect>(
+            umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+      }
+      else {
+        Padding2D::extract_data_padding_2d_ex<VisibleType::NonSync, use_aspect>(
+            umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+      }
+    };
 
-    if (umesh->is_full_face_selected()) {
-      Padding2D::extract_data_padding_2d_ex<VisibleType::FullSelected>(
-          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
-    }
-    else if (umesh->sync) {
-      Padding2D::extract_data_padding_2d_ex<VisibleType::Sync>(
-          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+    if (umesh->aspect == 1.0f) {
+      extract_data_padding_2d_ex.operator()<false>();
+      // extract_data_padding_2d_ex.operator()<true>();
     }
     else {
-      Padding2D::extract_data_padding_2d_ex<VisibleType::NonSync>(
-          umesh, pad, r_tris, r_tris_size, r_lines, r_lines_size);
+      extract_data_padding_2d_ex.operator()<true>();
     }
-  }
+  };
 
-  template<VisibleType VT>
+  template<VisibleType VT, bool use_aspect>
   static void extract_data_padding_2d_ex(UMesh *umesh,
                                          float pad,
                                          float2 *r_tris,
@@ -328,8 +336,10 @@ struct Padding2D {
                                          float2 *r_lines,
                                          int &r_lines_size)
   {
-    if (umesh->aspect > 1.0) {
-      pad *= umesh->aspect;
+    if constexpr (use_aspect) {
+      if (umesh->aspect < 1.0f) {
+        pad *= umesh->aspect;
+      }
     }
 
     MemArena *arena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "param polyfill arena");
@@ -346,8 +356,9 @@ struct Padding2D {
     for (auto seg_it : Segments::from_all_border_corners_fast_iter<VT>(umesh)) {
       adv_lines.clear();
       circular_points.clear();
-      PaddingData padding_data = Padding2D::get_initialized_lines_from_reduced_segment_by_angle(
-          std::move(seg_it), umesh, circular_points, adv_lines);
+      PaddingData padding_data =
+          Padding2D::get_initialized_lines_from_reduced_segment_by_angle<use_aspect>(
+              std::move(seg_it), umesh, circular_points, adv_lines);
 
       AdvLine *line = padding_data.line;
       /* Zero length or non-manifold case. */
@@ -421,7 +432,7 @@ struct Padding2D {
         }
       }
 
-      if (umesh->aspect != 1.0f) {
+      if constexpr (use_aspect) {
         float2 aspect_mul = {1.0f / umesh->aspect, 1.0f};
         for (AdvLine *l : line->lines_iter()) {
           l->a *= aspect_mul;
@@ -445,7 +456,7 @@ struct Padding2D {
    * to maximize cache locality.
    */
 
-  template<bool use_aspect = false>
+  template<bool use_aspect>
   static PaddingData get_initialized_lines_from_reduced_segment_by_angle(
       std::generator<BMLoop *> seg_it,
       UMesh *umesh,

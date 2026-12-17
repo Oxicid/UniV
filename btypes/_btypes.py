@@ -19,7 +19,6 @@ from ctypes import (
     c_int8,
     c_uint8,
     c_uint,
-    c_long,
     c_int64,
     c_byte,
     c_ubyte,
@@ -28,16 +27,24 @@ from ctypes import (
     # cast,
     c_void_p,
     c_size_t,
+    c_ssize_t,
     c_bool,
     sizeof,
     addressof,
-    CFUNCTYPE
+    CFUNCTYPE,
 )
 
 # from .. import utypes
 from mathutils import Vector
 
 version = bpy.app.version
+try:
+    py_version = tuple(int(v) for v in platform.python_version().split("."))
+except Exception as _:  # noqa
+    import traceback
+    traceback.print_exc()
+    py_version = (3, 14, 0)
+    print(f"\n\nCan`t load python version, used {py_version!r} instead. ")
 
 is_debug_build = False
 if bpy.app.build_type != b"Release":
@@ -58,15 +65,25 @@ def event_type_to_string():
 }.__getitem__
 
 
-class PyObject_HEAD(Structure):
-    _fields_ = (("ob_refcnt", c_long),
+class _PyObject_API(Structure):
+    _fields_ = (("ob_refcnt", c_ssize_t),
                 ("ob_type", c_void_p)
                 )
 
+_PyObject_HEAD_size = object().__sizeof__()
+assert _PyObject_HEAD_size >= sizeof(_PyObject_API)
+
+class PyObject_HEAD(Structure):
+    _fields_ = (([('_HEAD_EXTRA', c_void_p * ((_PyObject_HEAD_size - sizeof(_PyObject_API)) // sizeof(c_void_p)))]
+                if _PyObject_HEAD_size > sizeof(_PyObject_API) else []) +
+                [('ob_refcnt', c_ssize_t), ('ob_type', c_void_p)])
+
+assert sizeof(PyObject_HEAD) == _PyObject_HEAD_size
+
+
 class PyObject_VAR_HEAD(Structure):
-    _fields_ = (("ob_refcnt", c_long),
-                ("ob_type", c_void_p),
-                ("ob_size", c_long)
+    _fields_ = (('ob_base', PyObject_HEAD),
+                ("ob_size", c_ssize_t)
                 )
 
 def info_(self):
@@ -1996,19 +2013,21 @@ class CustomData(StructBase):
 
         return -1
 
-    def get_pin_and_select_offsets(self, uv_name: str):
-        CD_PROP_BOOL = 50
+    if bpy.app.version < (5, 0, 0):
+        def get_pin_and_select_offsets(self, uv_name: str):
+            CD_PROP_BOOL = 50
+            es_offset = -1
 
-        vs_offset = -1
-        es_offset = -1
-
-        pin_offset = self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii"))
-        if bpy.app.version < (5, 0, 0):
+            pin_offset = self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii"))
             vs_offset = self.get_named_layer_index(CD_PROP_BOOL, f".vs.{uv_name}".encode("ascii"))
+
             if bpy.app.version >= (3, 2, 0):
                 es_offset = self.get_named_layer_index(CD_PROP_BOOL, f".es.{uv_name}".encode("ascii"))
-        return pin_offset, vs_offset, es_offset
-
+            return pin_offset, vs_offset, es_offset
+    else:
+        def get_pin_and_select_offsets(self, uv_name: str):
+            CD_PROP_BOOL = 50
+            return self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii")), -1, -1
 
     def __str__(self):
         layers = [self.layers[i].name.decode("utf-8", errors="replace") for i in range(int(self.totlayer))]
@@ -2064,6 +2083,17 @@ class CBMesh(StructBase):
     edata: CustomData
     ldata: CustomData
     pdata: CustomData
+
+class PyList(StructBase):
+    ob_base: PyObject_VAR_HEAD
+    ob_item: c_void_p
+    allocated: c_ssize_t
+
+class PyTuple(StructBase):
+    ob_base: PyObject_VAR_HEAD
+    if py_version >= (3, 14, 0):
+        ob_hash: c_ssize_t
+    ob_item: c_void_p
 
 
 class BPy_BMLayerItem(StructBase):

@@ -549,7 +549,7 @@ Some operators, can interact with trims:
 
     # ================================================================================
 
-    tab: EnumProperty(items=ENUM("GENERAL", ("UI", "UI"), "KEYMAPS", "INFO"),default="KEYMAPS")
+    tab: EnumProperty(items=ENUM("GENERAL", ("UI", "UI"), "KEYMAPS", "INFO"),default="GENERAL")
     debug: EnumProperty(name="Debug", items=ENUM("DISABLED", "ENABLED", "FORCE"), default="DISABLED")
     mode: EnumProperty(name="Mode", items=ENUM("STABLE", "EXTENDED", "EXPERIMENTAL"), default="EXTENDED")
 

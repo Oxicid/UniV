@@ -22,6 +22,8 @@ struct BBox {
   float2 right_bottom();
 
   void pad(const float2 &pad);
+  void add(const float2 co);
+  bool is_valid();
 
   Vector<float2> get_lines_draw_data();
   Vector<float2> get_tris_draw_data();
@@ -77,4 +79,24 @@ inline Vector<float2> BBox::get_tris_draw_data()
   float2 lu = BBox::left_upper();
   float2 rb = BBox::right_bottom();
   return {lu, min, rb, lu, rb, max};
+}
+
+inline void BBox::add(float2 co)
+{
+  if (this->min.x > co.x) {
+    this->min.x = co.x;
+  }
+  if (this->max.x < co.x) {
+    this->max.x = co.x;
+  }
+  if (this->min.y > co.y) {
+    this->min.y = co.y;
+  }
+  if (this->max.y < co.y) {
+    this->max.y = co.y;
+  }
+}
+inline bool BBox::is_valid()
+{
+  return ((this->min.x <= this->max.x) and (this->min.y <= this->max.y));
 }

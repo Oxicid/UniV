@@ -34,7 +34,7 @@ class UMesh:
         self._sync_invalidate: bool = False  # Need for 3D operators
         self.value: float | int | utils.NoInit | None = utils.NoInit()  # Value for different purposes.
         self.other = utils.NoInit()
-        self.aspect: float = 1.0
+        self._aspect: float = 1.0
         self.sequence: list[BMFace | BMEdge | BMLoop] | list["AdvIsland"] | typing.Any = []  # noqa
         self._c_bm_p = None  # noqa
         self._c_umesh: "btypes.c_UMesh | None" = None  # noqa
@@ -49,6 +49,16 @@ class UMesh:
         return True
 
     @property
+    def aspect(self):
+        return self._aspect
+
+    @aspect.setter
+    def aspect(self, val: float):
+        self._aspect = val
+        if self._c_umesh:
+            self._c_umesh.aspect = val
+
+    @property
     def c_bm_p(self):
         if self._c_bm_p:
             return self._c_bm_p
@@ -60,6 +70,7 @@ class UMesh:
     @property
     def c_umesh(self):
         if self._c_umesh:
+            self._c_umesh.update_offsets(self)
             return self._c_umesh
 
         if self.elem_mode == "VERT":

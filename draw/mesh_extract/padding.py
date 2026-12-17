@@ -207,7 +207,7 @@ class Padding2D:
     @classmethod
     def extract_data(cls, umesh: UMesh, pad):
         aspect = umesh.aspect
-        if aspect > 1.0:
+        if aspect < 1.0:
             pad *= aspect
 
         tris = []
