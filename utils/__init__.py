@@ -246,7 +246,7 @@ class ViewBoxSyncBlock:
         if not USE_GENERIC_UV_SYNC:
             if select and umesh.sync:
                 if self.view_box and umesh.is_edit_bm:
-                    if umesh.elem_mode in ("VERT", "EDGE"):
+                    if umesh.elem_mode != "FACE":
                         if not umesh.has_full_selected_uv_faces():
                             self.skip = False
 
@@ -314,11 +314,11 @@ class ViewBoxSyncBlock:
         if view.isect_y(isl_bbox.ymin) and view.isect_y(isl_bbox.ymax):
             return True
 
-        if not island.flat_coords:
+        if not island.uv_coord_triplet_from_tris:
             island.calc_tris_simple()
-            island.calc_flat_coords(save_triplet=True)
+            island.calc_uv_coord_triplet_from_tris()
 
-        if view.isect_triangles(island.flat_coords):
+        if view.isect_triangles(island.uv_coord_triplet_from_tris):
             return True
 
         if self._isl_has_inner_elem(island):
@@ -377,7 +377,7 @@ class ViewBoxSyncBlock:
     def has_inner_selection(self, island):
         if self.skip:
             return True
-        if not (island.umesh.elem_mode in ("VERT", "EDGE")):
+        if not (island.umesh.elem_mode != "FACE"):
             return True
 
         assert island.umesh.sync

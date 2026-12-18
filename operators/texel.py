@@ -82,9 +82,9 @@ class UNIV_OT_ResetScale(Operator, utils.OverlapHelper):
             assert adv_islands, f'Object "{umesh.obj.name}" not found islands'
             all_islands.extend(adv_islands)
             adv_islands.calc_tris_simple()
-            adv_islands.calc_flat_uv_coords(save_triplet=True)
+            adv_islands.calc_uv_coord_triplet_from_tris()
             adv_islands.calc_flat_unique_uv_coords()
-            adv_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+            adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
 
         if not all_islands:
@@ -115,7 +115,7 @@ class UNIV_OT_ResetScale(Operator, utils.OverlapHelper):
         return {"FINISHED"}
 
     @staticmethod
-    def individual_scale(isl: AdvIsland, axis, shear, threshold=1e-8):
+    def individual_scale(isl: AdvIsland | UnionIslands, axis, shear, threshold=1e-8):
         # TODO: The threshold can be made lower if the triangulation (tessellation) is performed using the UV topology.
         from bl_math import clamp
 
@@ -137,7 +137,7 @@ class UNIV_OT_ResetScale(Operator, utils.OverlapHelper):
         vec_bc = flat_3d_coords[:, 1] - flat_3d_coords[:, 2]
 
         flat_uv_coords = np.array(
-            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.flat_coords],
+            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.uv_coord_triplet_from_tris],
             dtype=np.float32,
         )
         weights = np.array(
@@ -306,9 +306,9 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
             assert adv_islands, f'Object "{umesh.obj.name}" not found islands'
             all_islands.extend(adv_islands)
             adv_islands.calc_tris()
-            adv_islands.calc_flat_uv_coords(save_triplet=True)
+            adv_islands.calc_uv_coord_triplet_from_tris()
             adv_islands.calc_flat_unique_uv_coords()
-            adv_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+            adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
 
         if not all_islands:
@@ -324,9 +324,7 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
                 isl.value = self.individual_scale(isl, xy_scale=self.xy_scale, shear=self.shear)
 
         tot_area_uv, tot_area_3d = self.avg_by_frequencies(all_islands, is_uv_space=self.bl_idname.startswith("UV"))
-        if self.normalize(
-            all_islands, tot_area_uv, tot_area_3d, xy_scale=self.xy_scale, shear=self.shear, report=self.report
-        ):
+        if self.normalize_islands(all_islands, tot_area_uv, tot_area_3d, self.xy_scale, self.shear, self.report):
             umeshes.update(info="All islands were normalized")
             if not umeshes.is_edit_mode:
                 umeshes.free()
@@ -336,7 +334,7 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         return {"FINISHED"}
 
     @staticmethod
-    def individual_scale(isl: AdvIsland, xy_scale: bool, shear: bool, threshold=1e-8):
+    def individual_scale(isl: AdvIsland | UnionIslands, xy_scale: bool, shear: bool, threshold=1e-8):
         if not any((xy_scale, shear)):
             return isl.value
 
@@ -356,7 +354,7 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         vec_ac = flat_3d_coords[:, 0] - flat_3d_coords[:, 2]
         vec_bc = flat_3d_coords[:, 1] - flat_3d_coords[:, 2]
         flat_uv_coords = np.array(
-            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.flat_coords],
+            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.uv_coord_triplet_from_tris],
             dtype=np.float32,
         )
         weights = np.array(
@@ -437,8 +435,9 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         return new_center
 
     @staticmethod
-    def normalize(
-        islands: list[AdvIsland] | Islands, tot_area_uv: float, tot_area_3d: float, xy_scale: bool, shear: bool, report
+    def normalize_islands(
+            islands: list[AdvIsland] | Islands | list[AdvIsland | UnionIslands],
+            tot_area_uv: float, tot_area_3d: float, xy_scale: bool, shear: bool, report
     ):
         """NOTE: The pivot stored in saved in 'AdvIsland.value' is taken into account when 'scale' is enabled."""
         error = False
@@ -595,16 +594,16 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         return self.adjust_object()
 
     def pick_adjust_edit(self, umeshes: UMeshes):
-        all_islands = []
+        all_islands: list[UnionIslands | AdvIsland] = []
         hit = utypes.IslandHit(self.mouse_pos, self.max_distance)
         for umesh in umeshes:
             adv_islands = Islands.calc_visible(umesh)
             assert adv_islands, f'Object "{umesh.obj.name}" not found islands'
 
             adv_islands.calc_tris()
-            adv_islands.calc_flat_uv_coords(save_triplet=True)
+            adv_islands.calc_uv_coord_triplet_from_tris()
             adv_islands.calc_flat_unique_uv_coords()
-            adv_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+            adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_uv()
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
             all_islands.extend(adv_islands)
@@ -639,7 +638,6 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         return {"FINISHED"}
 
     def adjust_edit(self):
-        all_islands: list[AdvIsland | UnionIslands] = []
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
@@ -664,15 +662,16 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
             self.report({"WARNING"}, "Islands not found")
             return {"CANCELLED"}
 
+        all_islands: list[UnionIslands | AdvIsland] = []
         tot_area_uv = tot_area_3d = 0
         for umesh in umeshes:
             adv_islands = Islands.calc_visible(umesh)
             assert adv_islands, f'Object "{umesh.obj.name}" not found islands'
 
             adv_islands.calc_tris()
-            adv_islands.calc_flat_uv_coords(save_triplet=True)
+            adv_islands.calc_uv_coord_triplet_from_tris()
             adv_islands.calc_flat_unique_uv_coords()
-            adv_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+            adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_uv()
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
 
@@ -703,7 +702,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         return {"FINISHED"}
 
     def normalize_and_show_adjust_result_info_edit(
-        self, umeshes, all_islands, tot_area_3d, tot_area_uv, sel="selected", unsel="unselected"
+        self, umeshes, all_islands: list[AdvIsland | UnionIslands] , tot_area_3d, tot_area_uv, sel="selected", unsel="unselected"
     ):
         info = "All target islands were normalized"
         if isinstance(tot_area_uv, int):
@@ -716,12 +715,9 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
                         isl.set_position(first_pivot, current_pivot)
                 self.report({"INFO"}, f"{unsel.capitalize()} islands not found, but {sel} was adjusted")
         else:
-            if (
-                self.normalize(
-                    all_islands, tot_area_uv, tot_area_3d, xy_scale=self.xy_scale, shear=self.shear, report=self.report
-                )
-                or umeshes.update_tag
-            ):
+            normalize_status = self.normalize_islands(
+                                all_islands, tot_area_uv, tot_area_3d, self.xy_scale, self.shear, self.report)
+            if normalize_status or umeshes.update_tag:
                 umeshes.update(info=info)
             else:
                 umeshes.silent_update()  # In normalize() has reports.
@@ -755,9 +751,9 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
             assert adv_islands, f'Object "{umesh.obj.name}" not found islands'
 
             adv_islands.calc_tris()
-            adv_islands.calc_flat_uv_coords(save_triplet=True)
+            adv_islands.calc_uv_coord_triplet_from_tris()
             adv_islands.calc_flat_unique_uv_coords()
-            adv_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+            adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_uv()
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
             all_islands.extend(adv_islands)
@@ -796,7 +792,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
             return {"FINISHED"}
         else:
             # Normalize tagged update_tag, so we use the latest tag
-            if self.normalize(
+            if self.normalize_islands(
                 all_islands, tot_area_uv, tot_area_3d, xy_scale=self.xy_scale, shear=self.shear, report=self.report
             ):
                 if umeshes.update_tag:
@@ -921,7 +917,7 @@ class UNIV_OT_TexelDensitySet_VIEW3D(Operator):
 
                 if self.grouping_type != "NONE":
                     adv_islands.calc_tris()
-                    adv_islands.calc_flat_uv_coords(save_triplet=True)
+                    adv_islands.calc_uv_coord_triplet_from_tris()
                     all_islands.extend(adv_islands)
 
                 adv_islands.calc_area_uv()

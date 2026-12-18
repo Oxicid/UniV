@@ -484,11 +484,11 @@ class BBox:
         if self.isect_y(isl_bbox.ymin) and self.isect_y(isl_bbox.ymax):
             return True
 
-        if not island.flat_coords:
+        if not island.uv_coord_triplet_from_tris:
             island.calc_tris_simple()
-            island.calc_flat_coords(save_triplet=True)
+            island.calc_uv_coord_triplet_from_tris()
 
-        return self.isect_triangles(island.flat_coords)
+        return self.isect_triangles(island.uv_coord_triplet_from_tris)
 
     def distance(self, pt: Vector | tuple[float, float], aspect_y=1.0, with_center=False) -> float:
         """Return minimal distance to bounds"""

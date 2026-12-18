@@ -585,7 +585,7 @@ class UNIV_OT_SyncUVToggle(Operator):
             elif utils.get_select_mode_mesh() == "EDGE":
                 utils.set_select_mode_uv("EDGE")
             else:
-                if utils.get_select_mode_uv() == "ISLAND":
+                if bpy.context.scene.tool_settings.uv_select_mode == "ISLAND":
                     return
                 utils.set_select_mode_uv("FACE")
 
@@ -683,7 +683,7 @@ class UNIV_OT_SyncUVToggle(Operator):
             umesh.bm.uv_select_sync_to_mesh()
             return
         uv = umesh.uv
-        if utils.get_select_mode_uv() in ("FACE", "ISLAND"):
+        if utils.get_select_mode_uv() == "FACE":
             for face in umesh.bm.faces:
                 face.select = all(loop[uv].select_edge or loop[uv].select for loop in face.loops)
 

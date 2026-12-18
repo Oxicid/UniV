@@ -111,7 +111,7 @@ class SaveTransform:
     def calc_static_corners(island, uv) -> tuple[list[BMLoop], list[BMLoop]]:
         corners = []
         pinned_corners = []
-        vert_select_get = utils.vert_select_get_func(island.umesh)
+        vert_select_get = utils.get_vert_select_simple_func(island.umesh)
 
         if island.umesh.sync:
             if island.umesh.elem_mode == "FACE":
@@ -130,7 +130,7 @@ class SaveTransform:
                                 # crn_uv.pin_uv = True
                                 corners.append(crn)
             elif island.umesh.elem_mode == "EDGE":
-                edge_select_get = utils.edge_select_get_func(island.umesh)
+                edge_select_get = utils.get_edge_select_simple_func(island.umesh)
                 for f in island:
                     for crn in f.loops:
                         if not edge_select_get(crn):
@@ -330,9 +330,7 @@ class AdvIsland:
 
         self.tris: list[tuple[BMLoop, BMLoop, BMLoop]] = []
         self.flat_unique_uv_coords: list[Vector] = []
-        self.flat_coords: list[Vector] | list[tuple[Vector, Vector, Vector]] = (
-            []
-        )  # rename to flat_uv_coords
+        self.uv_coord_triplet_from_tris: list[tuple[Vector, Vector, Vector]] = []  # rename to flat_uv_coords
         self.flat_3d_coords: list[Vector] | list[tuple[Vector, Vector, Vector]] = []
         self.is_flat_3d_coords_scaled: bool = False
 
@@ -567,19 +565,11 @@ class AdvIsland:
     def save_transform(self, flip_if_needed=False):
         return SaveTransform(self, flip_if_needed)
 
-    def calc_flat_coords(self, save_triplet=False):
+    def calc_uv_coord_triplet_from_tris(self):
         assert self.tris, "Calculate tris"
 
         uv = self.umesh.uv
-        if save_triplet:
-            self.flat_coords = [(t[0][uv].uv, t[1][uv].uv, t[2][uv].uv) for t in self.tris]
-        else:
-            extend = self.flat_coords.extend
-            for t in self.tris:
-                extend(t_crn[uv].uv for t_crn in t)
-
-    def calc_flat_uv_coords(self, save_triplet_=False):
-        self.calc_flat_coords(save_triplet_)
+        self.uv_coord_triplet_from_tris = [(t[0][uv].uv, t[1][uv].uv, t[2][uv].uv) for t in self.tris]
 
     def calc_tris_simple(self):
         tris_isl: list[tuple[BMLoop, BMLoop, BMLoop]] = []
@@ -605,50 +595,29 @@ class AdvIsland:
         uv = self.umesh.uv
         self.flat_unique_uv_coords = [crn[uv].uv for f in self for crn in f.loops]
 
-    def calc_flat_3d_coords(self, save_triplet=False, scale_=None):
+    def calc_flat_3d_coords(self, scale_=None):
         assert self.tris, "Calculate tris"
         self.is_flat_3d_coords_scaled = bool(scale_)
-        if save_triplet:
-            if scale_:
-                self.flat_3d_coords = [
-                    (t[0].vert.co * scale_, t[1].vert.co * scale_, t[2].vert.co * scale_)
-                    for t in self.tris
-                ]
-            else:
-                self.flat_3d_coords = [
-                    (t[0].vert.co, t[1].vert.co, t[2].vert.co) for t in self.tris
-                ]
+        if scale_:
+            self.flat_3d_coords = [
+                (t[0].vert.co * scale_, t[1].vert.co * scale_, t[2].vert.co * scale_)
+                for t in self.tris
+            ]
         else:
-            extend = self.flat_3d_coords.extend
-            if scale_:
-                for t in self.tris:
-                    extend([t_crn.vert.co * scale_ for t_crn in t])
-            else:
-                for t in self.tris:
-                    extend([t_crn.vert.co for t_crn in t])
+            self.flat_3d_coords = [
+                (t[0].vert.co, t[1].vert.co, t[2].vert.co) for t in self.tris
+            ]
 
     def is_overlap(self, other: "AdvIsland"):
-        assert self.flat_coords and other.flat_coords, "Calculate flat coordinates"
+        assert self.uv_coord_triplet_from_tris and other.uv_coord_triplet_from_tris, "Calculate flat coordinates"
         if not self.bbox.is_isect(other.bbox):
             return False
-        if isinstance(self.flat_coords[0], tuple):
-            for a0, a1, a2 in self.flat_coords:
-                for b0, b1, b2 in other.flat_coords:
-                    if isect_tris_2d(a0, a1, a2, b0, b1, b2):
-                        return True
-        else:
-            for i in range(0, len(self.flat_coords), 3):
-                a0, a1, a2 = self.flat_coords[i], self.flat_coords[i + 1], self.flat_coords[i + 2]
-                for j in range(0, len(other.flat_coords), 3):
-                    if isect_tris_2d(
-                        a0,
-                        a1,
-                        a2,
-                        other.flat_coords[j],
-                        other.flat_coords[j + 1],
-                        other.flat_coords[j + 2],
-                    ):
-                        return True
+
+        assert isinstance(self.uv_coord_triplet_from_tris[0], tuple)
+        for a0, a1, a2 in self.uv_coord_triplet_from_tris:
+            for b0, b1, b2 in other.uv_coord_triplet_from_tris:
+                if isect_tris_2d(a0, a1, a2, b0, b1, b2):
+                    return True
         return False
 
     def calc_bbox(self) -> BBox:
@@ -669,11 +638,9 @@ class AdvIsland:
 
         if self.convex_coords:
             self._bbox = BBox.calc_bbox(self.convex_coords)
-        elif self.flat_coords:
-            if isinstance(self.flat_coords[0], tuple):
-                self._bbox = BBox.calc_bbox(itertools.chain.from_iterable(self.flat_coords))
-            else:
-                self._bbox = BBox.calc_bbox(self.flat_coords)
+        elif self.uv_coord_triplet_from_tris:
+            assert isinstance(self.uv_coord_triplet_from_tris[0], tuple)
+            self._bbox = BBox.calc_bbox(itertools.chain.from_iterable(self.uv_coord_triplet_from_tris))
         else:
             self._bbox = BBox.calc_bbox_uv(self.faces, self.umesh.uv)
         return self._bbox
@@ -685,35 +652,32 @@ class AdvIsland:
         return self._bbox
 
     def calc_convex_points(self):
-        if self.flat_coords:
-            self.convex_coords = [
-                self.flat_coords[i] for i in mathutils.geometry.convex_hull_2d(self.flat_coords)
-            ]
+        if self.uv_coord_triplet_from_tris:
+            true_flat_coords = []
+            for tri in self.uv_coord_triplet_from_tris:
+                true_flat_coords.extend(tri)
+
+            convex_ids = mathutils.geometry.convex_hull_2d(true_flat_coords)
+            self.convex_coords = [true_flat_coords[i] for i in convex_ids]
         else:
             uv = self.umesh.uv
-            points = [
-                crn[uv].uv for f in self.faces for crn in f.loops
-            ]  # Warning: points referenced to uv
+            points = [crn[uv].uv for f in self.faces for crn in f.loops]  # NOTE: Points referenced to uv.
             self.convex_coords = [points[i] for i in mathutils.geometry.convex_hull_2d(points)]
         return self.convex_coords
 
     def calc_area_3d(self, scale=None, areas_to_weight=False):
         area = 0.0
-        # self.weights = []
         if self.flat_3d_coords and scale:
             if self.is_flat_3d_coords_scaled:
                 scale = None
 
-        weight_append = self.weights.append
-        it = (
-            self.flat_3d_coords
-            if self.flat_3d_coords
-            else (
-                (crn_a.vert.co, crn_b.vert.co, crn_c.vert.co) for crn_a, crn_b, crn_c in self.tris
-            )
-        )
+        it = self.flat_3d_coords
+        if not it:
+            it = ((a.vert.co, b.vert.co, c.vert.co) for a, b, c in self.tris)
+
         if areas_to_weight:
             assert self.tris, "Calculate tris"
+            weight_append = self.weights.append
             if scale:
                 if utils.vec_isclose(scale, scale.xxx):
                     x_component = abs(scale.x)
@@ -761,14 +725,11 @@ class AdvIsland:
     def calc_area_uv(self):
         area = 0.0
         uv = self.umesh.uv
-        if self.flat_coords:
-            flat_coords = self.flat_coords
-            if isinstance(flat_coords[0], tuple):
-                for triplet in flat_coords:
-                    area += area_tri(*triplet)
-            else:
-                for i in range(0, len(flat_coords), 3):
-                    area += area_tri(flat_coords[i], flat_coords[i + 1], flat_coords[i + 2])
+        if self.uv_coord_triplet_from_tris:
+            flat_coords = self.uv_coord_triplet_from_tris
+            assert isinstance(flat_coords[0], tuple)
+            for triplet in flat_coords:
+                area += area_tri(*triplet)
         elif self.tris:
             for crn_a, crn_b, crn_c in self.tris:
                 area += area_tri(crn_a[uv].uv, crn_b[uv].uv, crn_c[uv].uv)
@@ -1151,35 +1112,9 @@ class AdvIsland:
 
                 crn.edge.seam |= shared_crn.face not in self_faces
 
-    # TODO: Add mark seam with index
     def calc_max_uv_area_face(self):
         uv = self.umesh.uv
-        max_area = -1.0
-        max_face = self.faces[0]
-        for f in self.faces:
-            new_area = utils.calc_face_area_uv(f, uv)
-            if max_area < new_area:
-                max_area = new_area
-                max_face = f
-        return max_face
-
-    def tag_selected_faces(self):
-        if self.umesh.sync and not self.umesh.sync_valid:
-            for f in self:
-                f.tag = f.select
-            return
-
-        if USE_GENERIC_UV_SYNC:
-            for f in self:
-                f.tag = f.uv_select
-        else:
-            uv = self.umesh.uv
-            if self.umesh.elem_mode == "EDGE":
-                for f in self:
-                    f.tag = all(crn[uv].select_edge for crn in f.loops)
-            else:
-                for f in self:
-                    f.tag = all(crn[uv].select for crn in f.loops)
+        return max(self, key=lambda f: utils.calc_face_area_uv(f, uv))
 
     def has_flip_with_noflip(self):
         from ..utils import is_flipped_uv
@@ -1195,7 +1130,7 @@ class AdvIsland:
         constr_attr = self.umesh.bm.edges.layers.int.get("univ_constraints")
         if constr_attr:
             if selected:
-                get_edge_select = utils.edge_select_get_func(self.umesh)
+                get_edge_select = utils.get_edge_select_simple_func(self.umesh)
                 # TODO: Check accidentally selected verts and edges (by mode)
                 # TODO: Check with linked edge
                 edges = (crn for f in self.faces for crn in f.loops if get_edge_select(crn))
@@ -1528,13 +1463,13 @@ class IslandsBase:
             return cls()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        umesh.set_non_selected_faces_tag()
+        umesh.tag_non_selected_faces()
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
         return cls(islands, umesh)
 
     @classmethod
     def calc_visible(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -1544,7 +1479,7 @@ class IslandsBase:
     def calc_selected(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         if umesh.is_full_face_deselected:
             return cls()
-        umesh.set_selected_faces_tag()
+        umesh.tag_by_selected_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -1558,7 +1493,7 @@ class IslandsBase:
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
@@ -1587,7 +1522,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
@@ -1602,7 +1537,7 @@ class IslandsBase:
     def calc_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True) -> "IslandsBase | Islands":
         if umesh.is_full_face_deselected:
             return cls()
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.sync and umesh.is_full_face_deselected:
@@ -1620,7 +1555,7 @@ class IslandsBase:
     def calc_extended_by_context(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         """Get islands with vertex select."""
         if umesh.sync:
-            if umesh.elem_mode in ("FACE", "ISLAND"):
+            if umesh.elem_mode == "FACE":
                 if umesh.is_full_face_deselected:
                     return cls()
             elif umesh.elem_mode == "VERT":
@@ -1633,7 +1568,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
@@ -1663,7 +1598,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
@@ -1697,7 +1632,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
             if with_seams
@@ -1727,7 +1662,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
@@ -1742,7 +1677,7 @@ class IslandsBase:
 
     @classmethod
     def calc_visible_non_manifold(cls, umesh: _umesh.UMesh, with_seams: bool = True):
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = (
             cls.calc_iter_non_manifold_ex
@@ -1761,7 +1696,7 @@ class IslandsBase:
             if umesh.is_full_face_deselected:
                 return cls()
 
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
@@ -1774,7 +1709,7 @@ class IslandsBase:
 
     @classmethod
     def calc_non_selected_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
         for faces in calc_iter_ex(umesh):
@@ -1794,7 +1729,7 @@ class IslandsBase:
 
     @classmethod
     def calc_with_hidden(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
-        umesh.set_faces_tag(state=True)
+        umesh.tag_all_faces(state=True)
 
         calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
@@ -1838,19 +1773,12 @@ class Islands(IslandsBase):
             general_bbox.union(island.calc_bbox())
         return general_bbox
 
-    def indexing(self, force=True):
-        if force:
-            if sum(len(isl) for isl in self.islands) != len(self.umesh.bm.faces):
-                for f in self.umesh.bm.faces:
-                    f.index = -1
-            for idx, island in enumerate(self.islands):
-                for face in island:
-                    face.index = idx
-            return
-
+    def indexing(self):
+        if sum(len(isl) for isl in self.islands) != len(self.umesh.bm.faces):
+            for f in self.umesh.bm.faces:
+                f.index = -1
         for idx, island in enumerate(self.islands):
             for face in island:
-                face.tag = True
                 face.index = idx
 
     def should_flip_after_unwrap(self) -> bool:
@@ -1863,64 +1791,44 @@ class Islands(IslandsBase):
         signed_area = sum(get_area(f, uv) for isl in self for f in isl)
         return signed_area < 0.0
 
-    def triangulate_islands(self):
-        loop_triangles = self.umesh.bm.calc_loop_triangles()
-        self.indexing(force=False)
-
-        islands_of_tris: list[list[tuple[BMLoop, BMLoop, BMLoop]]] = [
-            [] for _ in range(len(self.islands))
-        ]
-        for tris in loop_triangles:
-            face = tris[0].face
-            if face.tag:
-                islands_of_tris[face.index].append(tris)
-        return islands_of_tris
-
     def calc_tris(self):
-        if not self.islands:
-            return False
         # TODO: if len(corners) == len(faces)*3: full triangulated
-        triangulated_islands = self.triangulate_islands()
+        triangulated_islands: list[list[tuple[BMLoop, BMLoop, BMLoop]]]
+        triangulated_islands = [[] for _ in range(len(self.islands))]
+
+        loop_triangles = self.umesh.bm.calc_loop_triangles()
+        self.indexing()
+
+        for tris in loop_triangles:
+            idx = tris[0].face.index
+            if idx != -1:
+                triangulated_islands[idx].append(tris)
+
         for isl, tris_isl in zip(self.islands, triangulated_islands):
             isl.tris = tris_isl
-        return True
 
     def calc_tris_simple(self):
-        return bool(sum(isl.calc_tris_simple() for isl in self.islands))
+        for isl in self.islands:
+            isl.calc_tris_simple()
 
-    def calc_flat_coords(self, save_triplet=False):
+    def calc_uv_coord_triplet_from_tris(self):
         for island in self.islands:
-            island.calc_flat_coords(save_triplet)
+            island.calc_uv_coord_triplet_from_tris()
 
-    # TODO: Rename to calc_triplet
-    def calc_flat_uv_coords(self, save_triplet=False):
-        self.calc_flat_coords(save_triplet)
 
     def calc_flat_unique_uv_coords(self):
         for island in self.islands:
             island.calc_flat_unique_uv_coords()
 
-    def calc_flat_3d_coords(self, save_triplet=False, scale=None):
+    def calc_flat_3d_coords(self, scale=None):
         for island in self.islands:
-            island.calc_flat_3d_coords(save_triplet, scale)
+            island.calc_flat_3d_coords(scale)
 
     def calc_area_3d(self, scale=None, areas_to_weight=False):
         return sum(isl.calc_area_3d(scale, areas_to_weight) for isl in self)
 
     def calc_area_uv(self):
         return sum(isl.calc_area_uv() for isl in self)
-
-    def calc_max_uv_area_face(self):
-        uv = self.umesh.uv
-        max_area = -1.0
-        max_face = None
-        for isl in self:
-            for f in isl:
-                new_area = utils.calc_face_area_uv(f, uv)
-                if new_area > max_area:
-                    max_area = new_area
-                    max_face = f
-        return max_face
 
     def __iter__(self) -> typing.Iterator[AdvIsland]:
         return iter(self.islands)
@@ -2011,12 +1919,9 @@ class UnionIslands(Islands):
         return itertools.chain.from_iterable(isl.flat_3d_coords for isl in self)
 
     @property
-    def flat_uv_coords(self):
-        return itertools.chain.from_iterable(isl.flat_coords for isl in self)
+    def uv_coord_triplet_from_tris(self):
+        return itertools.chain.from_iterable(isl.uv_coord_triplet_from_tris for isl in self)
 
-    @property
-    def flat_coords(self):  # TODO: Remove
-        return itertools.chain.from_iterable(isl.flat_coords for isl in self)
 
     @property
     def weights(self):
@@ -2032,6 +1937,7 @@ class UnionIslands(Islands):
 
     @select.setter
     def select(self, value):
+        # Used for inexact overlap (de)select.
         for isl in self:
             isl.select = value
 
@@ -2039,15 +1945,16 @@ class UnionIslands(Islands):
         return sum(isl.calc_area_uv() for isl in self)
 
     def calc_convex_points(self):
-        points = []
+        points: list[Vector] = []
         if self[0].convex_coords:  # noqa
             for island in self:
                 points.extend(island.convex_coords)  # noqa
             self.convex_coords = [points[i] for i in mathutils.geometry.convex_hull_2d(points)]
             return self.convex_coords
-        elif self[0].flat_coords:  # noqa
+        elif self[0].uv_coord_triplet_from_tris:  # noqa
             for island in self:
-                points.extend(island.flat_coords)  # noqa
+                for tri in island.uv_coord_triplet_from_tris:
+                    points.extend(tri)
             self.convex_coords = [points[i] for i in mathutils.geometry.convex_hull_2d(points)]
             return self.convex_coords
         else:
@@ -2060,9 +1967,7 @@ class UnionIslands(Islands):
             return self.convex_coords
 
     @staticmethod
-    def calc_overlapped_island_groups(
-        adv_islands: list[AdvIsland], threshold=None
-    ) -> list["UnionIslands | AdvIsland"]:
+    def calc_overlapped_island_groups(adv_islands: list[AdvIsland], threshold=None) -> list["UnionIslands | AdvIsland"]:
         """Warning: Tags should be the default. Optimal Threshold = 0.0005"""
         if not adv_islands:
             return []
@@ -2172,14 +2077,8 @@ class UnionIslands(Islands):
         islands_group.extend(single_islands)
         return islands_group
 
-    def append(self, island):
-        self.islands.append(island)
-
-    def pop(self, island):
-        self.islands.pop(island)
-
     def __iter__(self) -> typing.Iterator[AdvIsland]:
         return iter(self.islands)
 
-    def __getitem__(self, idx) -> AdvIsland:  # TODO: Add type[typing.Self].island_type
+    def __getitem__(self, idx) -> AdvIsland:
         return self.islands[idx]

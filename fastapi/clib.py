@@ -33,6 +33,15 @@ class FastAPI:
         Py_BM_elem_offset = ctypes.c_size_t.in_dll(cls.lib, 'Py_BM_elem_offset')
         Py_BM_elem_offset.value = getattr(btypes.BPy_BMElem.ele, "offset")
 
+        # PyObject_ob_type_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_ob_type_offset")
+        # PyObject_ob_type_offset.value =  btypes.PyObject_HEAD.ob_type.offset
+
+        # PyList_ob_item_offset = ctypes.c_size_t.in_dll(cls.lib, "PyList_ob_item_offset")
+        # PyList_ob_item_offset.value = getattr(btypes.PyList.ob_item, "offset")
+
+        # PyObject_VAR_HEAD_ob_size_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_VAR_HEAD_ob_size_offset")
+        # PyObject_VAR_HEAD_ob_size_offset.value = btypes.PyObject_VAR_HEAD.ob_size.offset
+
         cls.failed_version = -1
         cls.init_linear_solver()
         cls.init_extract_data()

@@ -101,7 +101,6 @@ def remove_univ_duplicate_modifiers(obj_, modifier_name, toggle_enable=False):
 
 T_mesh_select_modes = typing.Literal["VERT", "EDGE", "FACE"]
 
-
 def get_select_mode_mesh() -> T_mesh_select_modes:
     mode = bpy.context.scene.tool_settings.mesh_select_mode
     if mode[0]:
@@ -128,17 +127,12 @@ def set_select_mode_mesh(mode: T_mesh_select_modes):
         raise TypeError(f"Mode: '{mode}' not found in ('VERT', 'EDGE', 'FACE')")
 
 
-T_uv_select_modes = typing.Literal["VERT", "EDGE", "FACE", "ISLAND"]
+
+def get_select_mode_uv() -> T_mesh_select_modes:
+    return {"VERTEX":"VERT", "EDGE":"EDGE", "FACE":"FACE", "ISLAND":"FACE"}[bpy.context.scene.tool_settings.uv_select_mode]  # noqa
 
 
-def get_select_mode_uv() -> T_uv_select_modes:
-    mode = bpy.context.scene.tool_settings.uv_select_mode
-    if mode == "VERTEX":
-        return "VERT"
-    return mode  # noqa
-
-
-def set_select_mode_uv(mode: T_uv_select_modes):
+def set_select_mode_uv(mode: T_mesh_select_modes | str):
     if get_select_mode_uv() == mode:
         return
     if mode == "VERT":

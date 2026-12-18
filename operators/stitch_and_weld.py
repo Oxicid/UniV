@@ -74,14 +74,14 @@ class Stitch:
 
             # Prepare for stitch
             islands.indexing()
-            umesh.set_corners_tag(False)
+            umesh.tag_all_corners(False)
             if self.between:
                 target_islands = islands.islands.copy()
             else:
-                if umesh.elem_mode in ("VERT", "EDGE"):
-                    target_islands = [isl for isl in islands if not isl.is_full_edge_deselected()]
-                else:
+                if umesh.elem_mode == "FACE":
                     target_islands = [isl for isl in islands if not isl.is_full_face_deselected()]
+                else:
+                    target_islands = [isl for isl in islands if not isl.is_full_edge_deselected()]
 
             self.sort_by_dist_to_mouse_or_sel_edge_length(target_islands, umesh, mouse_position)
 
@@ -548,7 +548,7 @@ class Stitch:
                         continue
                     crn.tag = is_bound(crn)
         else:
-            get_edge_select = utils.edge_select_get_func(isl.umesh)
+            get_edge_select = utils.get_edge_select_simple_func(isl.umesh)
             for f in isl:
                 for crn in f.loops:
                     if (
@@ -626,14 +626,11 @@ class Stitch:
 
         if not utils.USE_GENERIC_UV_SYNC:
             if umesh.sync and mouse_position:
-                if umesh.elem_mode in ("VERT", "EDGE"):
-                    if not umesh.has_selected_uv_faces():
-                        target_islands.sort(
-                            key=lambda isl: utypes.IslandHit.closest_pt_to_selected_edge(
-                                isl, mouse_position
-                            )
-                        )
-                        return
+                if umesh.elem_mode != "FACE" and not umesh.has_selected_uv_faces():
+                    target_islands.sort(
+                        key=lambda isl: utypes.IslandHit.closest_pt_to_selected_edge(
+                            isl, mouse_position))
+                    return
 
         def calc_edge_length(isl: utypes.AdvIsland):
             uv = isl.umesh.uv
@@ -641,7 +638,7 @@ class Stitch:
 
             total_length = 0.0
             is_boundary = utils.is_boundary_func(isl.umesh, with_seam=True, invisible_check=True)
-            get_edge_select = utils.edge_select_get_func(isl.umesh)
+            get_edge_select = utils.get_edge_select_simple_func(isl.umesh)
             get_face_select = utils.face_select_get_func(isl.umesh)
 
             for crn in isl.corners_iter():
@@ -846,7 +843,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
             islands = Islands.calc_extended_any_edge_non_manifold(umesh, with_seams=False)
 
             if islands:
-                umesh.set_corners_tag(False)
+                umesh.tag_all_corners(False)
                 islands.indexing()
 
                 for idx, isl in enumerate(islands):
@@ -945,7 +942,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
         counter_seams = 0
         counter_welded = 0
         for umesh in umeshes:
-            get_vert_select = utils.vert_select_get_func(umesh)
+            get_vert_select = utils.get_vert_select_simple_func(umesh)
             is_boundary = utils.is_boundary_func(umesh, with_seam=False, with_flipped_check=False)
 
             uv = umesh.uv
@@ -1012,7 +1009,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
             all_linked_corners = set()
             is_invisible = utils.is_invisible_func(umesh.sync)
             if selected:
-                get_vert_select = utils.vert_select_get_func(umesh)
+                get_vert_select = utils.get_vert_select_simple_func(umesh)
                 for v in umesh.bm.verts:
                     if not v.select:
                         continue

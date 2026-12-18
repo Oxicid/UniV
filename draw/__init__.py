@@ -1086,10 +1086,9 @@ class Drawer3D:
             cls.draw_objects.clear()
 
         if bpy.context.tool_settings.uv_select_mode != cls.uv_select_mode:
-            if (
-                bpy.context.tool_settings.uv_select_mode == "FACE"
-                and cls.uv_select_mode == "ISLAND"
-            ):
+            if (bpy.app.version < (5, 0, 0)
+                and bpy.context.tool_settings.uv_select_mode == "FACE"
+                and cls.uv_select_mode == "ISLAND"):
                 cls.uv_select_mode = bpy.context.tool_settings.uv_select_mode
             else:
                 cls.update_drawer_data()

@@ -952,7 +952,7 @@ class UNIV_OT_Focus(Operator):
         color = (1, 1, 0, 1)
         for umesh in umeshes:
             uv = umesh.uv
-            if umesh.sync and umesh.elem_mode in ("FACE", "ISLAND"):
+            if umesh.sync and umesh.elem_mode == "FACE":
                 bounds.update(
                     crn[uv].uv for f in utils.calc_selected_uv_faces_iter(umesh) for crn in f.loops
                 )

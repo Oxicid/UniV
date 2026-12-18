@@ -334,13 +334,13 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
     def legacy_relax_non_sync(self, umeshes: UMeshes):
         from ..utils import (
             is_boundary_func,
-            vert_select_get_func
+            get_vert_select_simple_func
         )
 
         relax_data: list[RelaxData] = []
         for umesh in umeshes:
             is_boundary = is_boundary_func(umesh)
-            is_vert_select = vert_select_get_func(umesh)
+            is_vert_select = get_vert_select_simple_func(umesh)
             get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True, with_seam=False)
 
             uv = umesh.uv

@@ -133,7 +133,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
         ##################################################
 
         if utils.USE_GENERIC_UV_SYNC and isl.umesh.sync:
-            if isl.umesh.elem_mode in ("VERT", "EDGE"):
+            if isl.umesh.elem_mode != "FACE":
                 isl.umesh.sync_from_mesh_if_needed()
 
         isl.select = True
@@ -164,7 +164,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
         isl.select = False
 
         if utils.USE_GENERIC_UV_SYNC and isl.umesh.sync:
-            if isl.umesh.elem_mode in ("VERT", "EDGE"):
+            if isl.umesh.elem_mode != "FACE":
                 isl.umesh.bm.uv_select_sync_valid = False
 
         for f in accidentally_selected_faces:
@@ -191,7 +191,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
         In the old sync system, extra faces could be accidentally selected.
         They are pinned to prevent any effect, and the elements are saved so their flags can be restored.
         """
-        if isl.umesh.elem_mode in ("VERT", "EDGE"):
+        if isl.umesh.elem_mode != "FACE":
             if isl.umesh.total_face_sel != len(isl):  # Fast check if island single.
                 faces_set = set(isl)
                 return [f for f in isl.umesh.bm.faces if f.select and f not in faces_set]
@@ -237,7 +237,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
 
             uv = umesh.uv
 
-            crn_select_get = utils.vert_select_get_func(umesh)
+            crn_select_get = utils.get_vert_select_simple_func(umesh)
             face_select_get = utils.face_select_get_func(umesh)
             get_linked_it = utils.get_linked_crn_iter_fn(umesh)
             get_linked_it_inc = utils.get_linked_crn_iter_fn(umesh, included=True)
@@ -469,14 +469,14 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
                 if isl.tag:
                     has_non_static_elem = False
                     if umesh.elem_mode == "VERT":
-                        get_vert_select = utils.vert_select_get_func(umesh)
+                        get_vert_select = utils.get_vert_select_simple_func(umesh)
                         for crn in isl.corners_iter():
                             if get_vert_select(crn):
                                 if not crn[uv].pin_uv:
                                     has_non_static_elem = True
                                     break
                     else:
-                        get_edge_select = utils.edge_select_get_func(umesh)
+                        get_edge_select = utils.get_edge_select_simple_func(umesh)
                         for crn in isl.corners_iter():
                             if get_edge_select(crn):
                                 if not crn[uv].pin_uv or not crn.link_loop_next[uv].pin_uv:
@@ -706,7 +706,7 @@ class UNIV_OT_Unwrap(utypes.RayCastAndPick):
             uv = umesh.uv
             get_linked_it = utils.get_linked_crn_iter_fn(umesh)
             face_select_get = utils.face_select_get_func(umesh)
-            crn_select_get = utils.vert_select_get_func(umesh)
+            crn_select_get = utils.get_vert_select_simple_func(umesh)
 
             umesh.value = umesh.check_uniform_scale(report=self.report)
             umesh.aspect = utils.get_aspect_ratio() if self.use_correct_aspect else 1.0
@@ -990,7 +990,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
         if umesh.has_uv:
             umesh.verify_uv()
             mesh_island, _ = hit.calc_visible_mesh_island()
-            adv_subislands = mesh_island.calc_adv_subislands_with_mark_seam()
+            adv_subislands = mesh_island.calc_adv_subislands()
             for isl in adv_subislands:
                 isl.select = True
 
@@ -1098,7 +1098,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
     @staticmethod
     def unwrap_selected_faces_preprocess_vert_edge_mode(umesh):
         assert umesh.total_face_sel
-        assert umesh.elem_mode in ("VERT", "EDGE")
+        assert umesh.elem_mode != "FACE"
 
         linked_crn_to_vert_it = utils.get_linked_crn_3d_iter_fn()
 
@@ -1115,7 +1115,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
                 without_selection_islands.append(mesh_isl)
                 continue
             unique_number += hash(mesh_isl[0])
-            adv_islands = mesh_isl.calc_adv_subislands_with_mark_seam()
+            adv_islands = mesh_isl.calc_adv_subislands()
             adv_islands.apply_aspect_ratio()
             safe_transform = utypes.SaveTransform(adv_islands, flip_if_needed=True)
             save_transform_islands.append(safe_transform)
@@ -1177,7 +1177,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
                 continue
 
             unique_number += hash(mesh_isl[0])
-            adv_islands = mesh_isl.calc_adv_subislands_with_mark_seam()
+            adv_islands = mesh_isl.calc_adv_subislands()
             adv_islands.apply_aspect_ratio()
             safe_transform = utypes.SaveTransform(adv_islands, flip_if_needed=True)
             save_transform_islands.append(safe_transform)
@@ -1235,7 +1235,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
                 continue
             unique_number += hash(mesh_isl[0])
 
-            adv_islands = mesh_isl.calc_adv_subislands_with_mark_seam()
+            adv_islands = mesh_isl.calc_adv_subislands()
             adv_islands.apply_aspect_ratio()
             safe_transform = utypes.SaveTransform(adv_islands, flip_if_needed=True)
             save_transform_islands.append(safe_transform)
@@ -1305,7 +1305,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
         uv = umesh.uv
         for mesh_isl in mesh_islands:
             unique_number += hash(mesh_isl[0])
-            adv_islands = mesh_isl.calc_adv_subislands_with_mark_seam()
+            adv_islands = mesh_isl.calc_adv_subislands()
             adv_islands.apply_aspect_ratio()
             safe_transform = utypes.SaveTransform(adv_islands, flip_if_needed=True)
             save_transform_islands.append(safe_transform)

@@ -265,7 +265,7 @@ class UNIV_OT_Fit(Operator, utils.PaddingHelper):
                 return
 
             if selected_umeshes:
-                self.calc_island_method = Islands.calc_extended
+                self.calc_island_method = Islands.calc_extended  # noqa
             else:
                 self.calc_island_method = Islands.calc_visible
         else:
@@ -502,12 +502,12 @@ class Align_by_Angle:
 
         is_boundary = utils.is_boundary_func(umesh, with_seam=with_seams)
         get_face_select = utils.face_select_get_func(umesh)
-        get_edge_select = utils.edge_select_get_func(umesh)
+        get_edge_select = utils.get_edge_select_simple_func(umesh)
 
         face_mode = False
         if not umesh.is_edit_bm:
             face_mode = True
-        elif umesh.elem_mode in ("FACE", "ISLAND"):
+        elif umesh.elem_mode == "FACE":
             face_mode = True
         elif not utils.USE_GENERIC_UV_SYNC:
             if umesh.sync and umesh.total_face_sel:  # Preserve sync
@@ -836,7 +836,7 @@ class Collect(utils.OverlapHelper):
             if adv_islands:
                 if self.lock_overlap_mode == "ANY":
                     adv_islands.calc_tris()
-                    adv_islands.calc_flat_uv_coords(save_triplet=True)
+                    adv_islands.calc_uv_coord_triplet_from_tris()
                 all_islands.extend(adv_islands)
             umesh.update_tag = bool(adv_islands)
 
@@ -1370,7 +1370,7 @@ class UNIV_OT_Align_pie(Operator, Collect, Align_by_Angle):
         assert umeshes.is_edit_mode
         for umesh in umeshes:
             if umesh.sync:
-                if not umesh.sync_valid and umesh.elem_mode in ("VERT", "EDGE"):
+                if not umesh.sync_valid and umesh.elem_mode != "FACE":
                     view_box_sync_block.skip_from_param(umesh, selected)
                     if umesh.elem_mode == "VERT":
                         corners = utils.calc_selected_uv_vert(umesh)
@@ -1379,7 +1379,7 @@ class UNIV_OT_Align_pie(Operator, Collect, Align_by_Angle):
                         corners = utils.calc_selected_uv_edge(umesh)
                         corners = view_box_sync_block.filter_edges(corners, umesh)
                         corners = self.get_unique_linked_corners_from_crn_edge(umesh, corners)
-                elif umesh.elem_mode in ("FACE", "ISLAND"):
+                elif umesh.elem_mode == "FACE":
                     corners = [
                         crn for f in utils.calc_selected_uv_faces_iter(umesh) for crn in f.loops
                     ]
@@ -1823,7 +1823,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
     @staticmethod
     def calc_visible_flipped_islands(umesh, *, with_seams=True):
         uv = umesh.uv
-        umesh.set_visible_faces_tag()
+        umesh.tag_by_visible_faces()
 
         for f in umesh.bm.faces:
             if f.tag:
@@ -1839,7 +1839,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
         if umesh.is_full_face_deselected:
             return Islands()
 
-        umesh.set_selected_faces_tag()
+        umesh.tag_by_selected_faces()
 
         for f in umesh.bm.faces:
             if f.tag:
@@ -2137,7 +2137,7 @@ class UNIV_OT_Sort(Operator, utils.OverlapHelper, utils.PaddingHelper):
             adv_islands = self.islands_calc_type(umesh)
             if adv_islands:
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_coords()
+                adv_islands.calc_uv_coord_triplet_from_tris()
                 all_islands.extend(adv_islands)
             umesh.update_tag = bool(adv_islands)
 
@@ -2164,10 +2164,10 @@ class UNIV_OT_Sort(Operator, utils.OverlapHelper, utils.PaddingHelper):
         self.sort_islands(is_horizontal, margin, union_islands_groups)
 
     def sort_individual_preprocessing(self, umeshes: UMeshes):
-        all_islands: list[AdvIsland] | list[Islands] = []
+        all_islands: list[UnionIslands | AdvIsland | Islands]  = []
         general_bbox = BBox()
         for umesh in umeshes:
-            adv_islands = self.islands_calc_type(umesh)
+            adv_islands: Islands = self.islands_calc_type(umesh)
             if adv_islands:
                 if self.orient:
                     for island in adv_islands:
@@ -2185,7 +2185,7 @@ class UNIV_OT_Sort(Operator, utils.OverlapHelper, utils.PaddingHelper):
                     all_islands.append(adv_islands)
                 elif self.subgroup_type == "AREA":
                     adv_islands.calc_tris()
-                    adv_islands.calc_flat_coords()
+                    adv_islands.calc_uv_coord_triplet_from_tris()
                     adv_islands.calc_area_uv()
                     all_islands.extend(adv_islands)
                 else:  # "NONE" or "MATERIALS"
@@ -2512,7 +2512,7 @@ class UNIV_OT_Distribute(Operator, utils.OverlapHelper, utils.PaddingHelper):
             adv_islands = self.islands_calc_type(umesh, with_seams=not self.ignore_seams)
             if adv_islands:
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_coords()
+                adv_islands.calc_uv_coord_triplet_from_tris()
                 all_islands.extend(adv_islands)
 
         general_bbox = BBox()
@@ -2607,7 +2607,7 @@ class UNIV_OT_Break(Operator, utils.PaddingHelper):
             angle = min(self.angle, umesh.smooth_angle)
             umesh.value = angle  #  need for Islands.calc_all_ex
 
-            for isl in self.islands_calc_type(umesh, with_seam=False):  # noqa
+            for isl in self.islands_calc_type(umesh, with_seams=False):
                 if len(isl) < 2:
                     continue
 
@@ -2929,7 +2929,7 @@ class UNIV_OT_Shift(Operator):
 
             if self.lock_overlap_mode == "ANY":
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_uv_coords(save_triplet=True)
+                adv_islands.calc_uv_coord_triplet_from_tris()
             all_islands.extend(adv_islands)
 
         counter = 0
@@ -3378,7 +3378,7 @@ class UNIV_OT_Random(Operator, utils.OverlapHelper):
             if islands:
                 if self.lock_overlap:
                     islands.calc_tris()
-                    islands.calc_flat_coords()
+                    islands.calc_uv_coord_triplet_from_tris()
                     _islands.extend(islands)
                 else:
                     self.all_islands.extend(islands)
@@ -3741,7 +3741,7 @@ class UNIV_OT_Orient(Operator, utils.OverlapHelper):
 
             if islands:
                 islands.calc_tris()
-                islands.calc_flat_coords(save_triplet=True)
+                islands.calc_uv_coord_triplet_from_tris()
                 islands_of_mesh.extend(islands)
 
         for overlapped_isl in self.calc_overlapped_island_groups(islands_of_mesh):
@@ -3754,7 +3754,7 @@ class UNIV_OT_Orient(Operator, utils.OverlapHelper):
 
             if islands:
                 islands.calc_tris()
-                islands.calc_flat_coords(save_triplet=True)
+                islands.calc_uv_coord_triplet_from_tris()
                 islands_of_mesh.extend(islands)
 
         for overlapped_isl in self.calc_overlapped_island_groups(islands_of_mesh):
@@ -3780,7 +3780,7 @@ class UNIV_OT_Orient(Operator, utils.OverlapHelper):
 
             if islands:
                 islands.calc_tris()
-                islands.calc_flat_coords(save_triplet=True)
+                islands.calc_uv_coord_triplet_from_tris()
                 islands_of_mesh.extend(islands)
 
         for overlapped_isl in self.calc_overlapped_island_groups(islands_of_mesh):

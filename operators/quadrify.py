@@ -177,9 +177,9 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
         # adjust and normalize
         quad_islands = Islands(quad_islands, umesh)
         quad_islands.calc_tris_simple()
-        quad_islands.calc_flat_uv_coords(save_triplet=True)
+        quad_islands.calc_uv_coord_triplet_from_tris()
         quad_islands.calc_flat_unique_uv_coords()
-        quad_islands.calc_flat_3d_coords(save_triplet=True, scale=umesh.value)
+        quad_islands.calc_flat_3d_coords(scale=umesh.value)
         quad_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
         from .texel import UNIV_OT_Normalize_VIEW3D
 
@@ -196,11 +196,11 @@ class UNIV_OT_Quadrify(utypes.RayCastAndPick):
             tot_area_uv, tot_area_3d = UNIV_OT_Normalize_VIEW3D.avg_by_frequencies(
                 quad_islands, is_uv_space=self.bl_idname.startswith("UV")
             )
-            UNIV_OT_Normalize_VIEW3D.normalize(
+            UNIV_OT_Normalize_VIEW3D.normalize_islands(
                 quad_islands,
                 tot_area_uv,
                 tot_area_3d,
-                xy_scale=self.xy_scale,
+                self.xy_scale,
                 shear=False,
                 report=self.report,
             )

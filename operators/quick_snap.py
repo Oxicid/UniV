@@ -47,7 +47,7 @@ class SnapMode:
                     self.snap_points_mode |= eSnapPointMode.FACE
             else:
                 uv_mode = utils.get_select_mode_uv()
-                if uv_mode in ("FACE", "ISLAND"):
+                if uv_mode == "FACE":
                     self.snap_points_mode |= eSnapPointMode.FACE
                 elif uv_mode == "EDGE":
                     self.snap_points_mode |= eSnapPointMode.EDGE
@@ -515,27 +515,23 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                     return
         else:
             if self.sync:
-                if bpy.context.tool_settings.mesh_select_mode[2]:  # FACE
-                    if bool(sum(umesh.total_face_sel for umesh in self.umeshes)):
-                        self.visible = False
-                        self.calc_elem_kdmeshes_selected()
-                    else:
-                        self.visible = True
-                        self.calc_elem_kdmeshes_visible()
-                else:
-                    if any(umesh.total_edge_sel for umesh in self.umeshes):
+                # TODO: Split "VERT" and "EDGE".
+                if self.umeshes.elem_mode != "FACE":
+                    if any(umesh.has_selected_uv_edges() for umesh in self.umeshes):
                         self.visible = False
                         self.calc_elem_kdmeshes_sync()
                     else:
                         self.visible = True
                         self.calc_elem_kdmeshes_visible()
+                else:
+                    if any(umesh.has_selected_uv_faces() for umesh in self.umeshes):
+                        self.visible = False
+                        self.calc_elem_kdmeshes_selected()
+                    else:
+                        self.visible = True
+                        self.calc_elem_kdmeshes_visible()
             else:
-                has_selected = False
-                for umesh in self.umeshes:
-                    if umesh.has_selected_uv_verts():
-                        has_selected = True
-                        break
-
+                has_selected = any(umesh.has_selected_uv_verts() for umesh in self.umeshes)
                 self.visible = not has_selected
 
                 if self.visible:
@@ -547,38 +543,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
         assert not self.island_mode
         _kdmesh: KDMesh = kd_data.kdmesh
         if self.sync:
-            if bpy.context.tool_settings.mesh_select_mode[2]:  # FACE
-                if self.visible:
-                    # Extract only one face without linked corners, and recalculate the snap
-                    # points at the current KDMesh
-                    _face = kd_data.elem if isinstance(kd_data.elem, BMFace) else kd_data.elem.face
-                    self.move_object = AdvIsland([_face], _kdmesh.umesh)
-                    islands = _kdmesh.islands
-                    assert len(islands) == 1
-
-                    if isinstance(islands[0].faces, list):
-                        islands[0].faces.remove(_face)
-                    else:
-                        list_island = list(islands[0])
-                        list_island.remove(_face)
-                        islands[0].faces = list_island
-
-                    if not islands[0]:
-                        self.kdmeshes.kdmeshes.remove(_kdmesh)
-                    else:
-                        _kdmesh.clear_containers()
-                        _kdmesh.calc_all_trees()
-                else:
-                    # Extract only all selected faces without linked, and calculate unselected faces at all KDMeshes
-                    move_islands = []
-                    for kdmesh in self.kdmeshes:
-                        islands = kdmesh.islands
-                        assert len(islands) == 1
-
-                        move_islands.append(islands[0])
-                    self.move_object = UnionIslands(move_islands)
-                    self.calc_elem_kdmeshes_unselected()
-            else:
+            if self.umeshes.elem_mode != "FACE":
                 if self.visible:
                     self.extract_visible_linked_edge_or_face(_kdmesh, kd_data)
                 else:
@@ -646,6 +611,37 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
 
                     self.kdmeshes = KDMeshes(kdmeshes)
                     self.move_object = UnionLoopGroup(move_corners_of_mesh)
+            else:  # FACE
+                if self.visible:
+                    # Extract only one face without linked corners, and recalculate the snap
+                    # points at the current KDMesh
+                    _face = kd_data.elem if isinstance(kd_data.elem, BMFace) else kd_data.elem.face
+                    self.move_object = AdvIsland([_face], _kdmesh.umesh)
+                    islands = _kdmesh.islands
+                    assert len(islands) == 1
+
+                    if isinstance(islands[0].faces, list):
+                        islands[0].faces.remove(_face)
+                    else:
+                        list_island = list(islands[0])
+                        list_island.remove(_face)
+                        islands[0].faces = list_island
+
+                    if not islands[0]:
+                        self.kdmeshes.kdmeshes.remove(_kdmesh)
+                    else:
+                        _kdmesh.clear_containers()
+                        _kdmesh.calc_all_trees()
+                else:
+                    # Extract only all selected faces without linked, and calculate unselected faces at all KDMeshes
+                    move_islands = []
+                    for kdmesh in self.kdmeshes:
+                        islands = kdmesh.islands
+                        assert len(islands) == 1
+
+                        move_islands.append(islands[0])
+                    self.move_object = UnionIslands(move_islands)
+                    self.calc_elem_kdmeshes_unselected()
         else:  # Non-sync
             if self.visible:
                 self.extract_visible_linked_edge_or_face(_kdmesh, kd_data)
@@ -678,7 +674,7 @@ class UNIV_OT_QuickSnap(bpy.types.Operator, SnapMode, QuickSnap_KDMeshes):
                             c.tag = True
 
                     move_corners = []
-                    edge_select_get = utils.edge_select_get_func(kdmesh.umesh)
+                    edge_select_get = utils.get_edge_select_simple_func(kdmesh.umesh)
                     for crn in utils.calc_selected_uv_vert_iter(kdmesh.umesh):
                         if edge_select_get(crn):
                             if crn.tag:

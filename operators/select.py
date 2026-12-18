@@ -56,7 +56,7 @@ class UNIV_OT_SelectLinked(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -143,7 +143,7 @@ class UNIV_OT_Select_By_Cursor(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -202,10 +202,10 @@ class UNIV_OT_Select_By_Cursor(Operator):
             else:
                 adv_islands = Islands.calc_visible(umesh)
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_coords(save_triplet=True)
+                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
-                    if view_box.isect_triangles(island.flat_coords):
+                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
                         if not island.is_full_face_selected():
                             to_select.append(island)
                     else:
@@ -247,13 +247,13 @@ class UNIV_OT_Select_By_Cursor(Operator):
             else:
                 adv_islands = Islands.calc_visible(umesh)
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_coords(save_triplet=True)
+                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
                     has_update = True
                     if island.is_full_face_selected():
                         continue
-                    if view_box.isect_triangles(island.flat_coords):
+                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
                         if need_sync_validation_check:
                             umesh.sync_from_mesh_if_needed()
                         island.select = True
@@ -282,13 +282,13 @@ class UNIV_OT_Select_By_Cursor(Operator):
             else:
                 adv_islands = Islands.calc_visible(umesh)
                 adv_islands.calc_tris()
-                adv_islands.calc_flat_coords(save_triplet=True)
+                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
                     if island.is_full_deselected_by_context():
                         continue
 
-                    if view_box.isect_triangles(island.flat_coords):
+                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
                         has_update = True
                         if need_sync_validation_check:
                             umesh.sync_from_mesh_if_needed()
@@ -349,7 +349,7 @@ class UNIV_OT_Select_Square_Island(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -563,7 +563,7 @@ class UNIV_OT_Select_Border(Operator):
                     if is_boundary(crn):
                         to_deselect.append(crn)
             else:  # 'ADDITION'
-                edge_select_get = utils.edge_select_get_func(umesh)
+                edge_select_get = utils.get_edge_select_simple_func(umesh)
                 for crn in corners:
                     if edge_select_get(crn):
                         continue
@@ -578,38 +578,35 @@ class UNIV_OT_Select_Border(Operator):
             to_deselect = []
 
             islands = Islands.calc_extended_by_context(umesh)
-            islands.indexing(force=False)
+            islands.indexing()
             if self.mode == "SELECT":
-                for island in islands:
+                for idx, island in enumerate(islands):
                     for f in island:
                         for crn in f.loops:
                             shared_crn = crn.link_loop_radial_prev
-                            if shared_crn.face.tag:  # No match hidden faces
-                                if shared_crn.face.index != f.index:
-                                    to_select.append(crn)
-                                    to_select.append(shared_crn)
-                                    continue
-                            to_deselect.append(crn)
-                            to_deselect.append(shared_crn)
+                            if shared_crn.face.index != idx:
+                                to_select.append(crn)
+                                to_select.append(shared_crn)
+                            else:
+                                to_deselect.append(crn)
+                                to_deselect.append(shared_crn)
 
             elif self.mode == "DESELECT":
-                for island in islands:
+                for idx, island in enumerate(islands):
                     for f in island:
                         for crn in f.loops:
                             shared_crn = crn.link_loop_radial_prev
-                            if shared_crn.face.tag:  # No match hidden faces
-                                if shared_crn.face.index != f.index:
-                                    to_deselect.append(crn)
-                                    to_deselect.append(shared_crn)
+                            if shared_crn.face.index != idx:
+                                to_deselect.append(crn)
+                                to_deselect.append(shared_crn)
             else:  # 'ADDITION'
-                for island in islands:
+                for idx, island in enumerate(islands):
                     for f in island:
                         for crn in f.loops:
                             shared_crn = crn.link_loop_radial_prev
-                            if shared_crn.face.tag:  # No match hidden faces
-                                if shared_crn.face.index != f.index:
-                                    to_select.append(crn)
-                                    to_select.append(shared_crn)
+                            if shared_crn.face.index != idx:
+                                to_select.append(crn)
+                                to_select.append(shared_crn)
 
             umesh.sequence = [set(to_select), set(to_deselect)]
 
@@ -666,7 +663,7 @@ class UNIV_OT_Select_Border(Operator):
                         to_deselect.append(crn)
 
             else:  # 'ADDITIONAL'
-                edge_select_get = utils.edge_select_get_func(umesh)
+                edge_select_get = utils.get_edge_select_simple_func(umesh)
                 for crn in corners:
                     if not edge_select_get(crn):
                         vec = crn[uv].uv - crn.link_loop_next[uv].uv
@@ -676,18 +673,6 @@ class UNIV_OT_Select_Border(Operator):
                             to_select.append(crn)
 
             utils.select_edge_processing(umesh, to_deselect, to_select)
-
-    @staticmethod
-    def is_between_angle_bidirect_fn(_angle, _neg_angle):
-        def inner(_x_angle, _y_angle):
-            return (
-                _x_angle <= _angle
-                or _x_angle >= _neg_angle
-                or _y_angle <= _angle
-                or _y_angle >= _neg_angle
-            )
-
-        return inner
 
     @staticmethod
     def is_between_angle_fn(_angle, _neg_angle):
@@ -729,7 +714,7 @@ class UNIV_OT_Select_Border(Operator):
                             to_deselect.append(crn)
 
             else:  # 'ADDITION'
-                edge_select_get = utils.edge_select_get_func(umesh)
+                edge_select_get = utils.get_edge_select_simple_func(umesh)
                 for crn in corners:
                     if not edge_select_get(crn) and is_boundary(crn):
                         vec = crn[uv].uv - crn.link_loop_next[uv].uv
@@ -775,12 +760,12 @@ class UNIV_OT_Select_Pick(Operator):
                     if isl.is_full_face_selected():
                         continue
                 else:  # Skip full deselected islands
-                    if umesh.elem_mode not in ("VERT", "EDGE"):
+                    if umesh.elem_mode == "FACE":
                         if isl.is_full_face_deselected():
                             continue
                     else:
                         if umesh.elem_mode == "VERT":
-                            get_vert_select = utils.vert_select_get_func(umesh)
+                            get_vert_select = utils.get_vert_select_simple_func(umesh)
                             if not any(get_vert_select(crn) for crn in isl.corners_iter()):
                                 continue
                         else:
@@ -794,7 +779,7 @@ class UNIV_OT_Select_Pick(Operator):
         umesh = hit.island.umesh
         if utils.USE_GENERIC_UV_SYNC:
             if umesh.sync:
-                if not umesh.sync_valid and umeshes.elem_mode in ("VERT", "EDGE"):
+                if not umesh.sync_valid and umeshes.elem_mode != "FACE":
                     umesh.sync_valid = True
                     umesh.bm.uv_select_sync_from_mesh()
 
@@ -886,25 +871,25 @@ class UNIV_OT_SelectLinked_VIEW3D(Operator):
         umeshes.filter_by_partial_selected_uv_faces()
         umeshes.update_tag = False
 
-        match self.delimit:
-            case delimit if "SEAM" in delimit:
-                calc_type = MeshIslands.calc_with_markseam_non_manifold_iter_ex
-            case delimit if "UV" in delimit:
-                calc_type = Islands.calc_iter_ex
-            case delimit if "MATERIAL" in delimit:
-                calc_type = MeshIslands.calc_by_material_non_manifold_iter_ex
-            case delimit if "SHARP" in delimit:
-                calc_type = MeshIslands.calc_by_sharps_non_manifold_iter_ex
-            case _:
-                calc_type = MeshIslands.calc_iter_non_manifold_ex
-
         for umesh in umeshes:
-            calc_type_ = calc_type
-            if "UV" in self.delimit and not umesh.obj.data.uv_layers:
-                calc_type_ = MeshIslands.calc_with_markseam_non_manifold_iter_ex
+            umesh.tag_by_visible_faces()
 
-            umesh.set_visible_faces_tag()
-            for isl in calc_type_(umesh):
+            # TODO: Multiple delimits support.
+            if "SEAM" in self.delimit:
+                islands = MeshIslands.calc_non_manifold_iter_ex(umesh)
+            elif "UV" in self.delimit:
+                if umesh.obj.data.uv_layers:
+                    islands = Islands.calc_iter_ex(umesh)
+                else:
+                    islands = MeshIslands.calc_non_manifold_iter_ex(umesh)
+            elif "MATERIAL" in self.delimit:
+                islands = MeshIslands.calc_by_material_non_manifold_iter_ex(umesh)
+            elif "SHARP" in self.delimit:
+                islands = MeshIslands.calc_by_sharps_non_manifold_iter_ex(umesh)
+            else:
+                islands = MeshIslands.calc_non_manifold_iter_ex(umesh, with_seams=False)
+
+            for isl in islands:
                 if not utils.all_equal((f.select for f in isl)):
                     umeshes.elem_mode = "FACE"
                     for f in isl:
@@ -987,7 +972,7 @@ if utils.USE_GENERIC_UV_SYNC:
                         has_update = True
                     continue
 
-                vert_select_get = utils.vert_select_get_func(umesh)
+                vert_select_get = utils.get_vert_select_simple_func(umesh)
                 face_select_get = utils.face_select_get_func(umesh)
 
                 if umeshes.elem_mode == "FACE":
@@ -1025,7 +1010,7 @@ if utils.USE_GENERIC_UV_SYNC:
                 if self.is_sticky_off_in_face_mode(umeshes) or (
                     umesh.elem_mode == "FACE" and not umesh.sync_valid
                 ):
-                    vert_select_get = utils.vert_select_get_func(umesh)
+                    vert_select_get = utils.get_vert_select_simple_func(umesh)
                     face_select_get = utils.face_select_get_func(umesh)
                     face_select_set = utils.face_select_set_func(umesh)
 
@@ -1077,7 +1062,7 @@ if utils.USE_GENERIC_UV_SYNC:
                 if umeshes.elem_mode == "FACE":
                     # To optimize performance, the logic should be split based on whether
                     # there are many selected faces or just a few.
-                    vert_select_get = utils.vert_select_get_func(umesh)
+                    vert_select_get = utils.get_vert_select_simple_func(umesh)
                     for f in utils.calc_unselected_uv_faces_iter(umesh):
                         for crn in f.loops:
                             if vert_select_get(crn):
@@ -1211,16 +1196,16 @@ else:
 
                 # Regular Case.
                 elif umesh.sync:
-                    assert umesh.elem_mode in ("VERT", "EDGE")
+                    assert umesh.elem_mode != "FACE"
                     for f in utils.calc_unselected_uv_faces_iter(umesh):
                         uv = umesh.uv
                         if self.is_grow_face(f, uv, get_linked_it):
                             to_select.append(f)
                 else:
                     if umesh.elem_mode == "EDGE":
-                        get_select_state = utils.edge_select_get_func(umesh)
+                        get_select_state = utils.get_edge_select_simple_func(umesh)
                     else:
-                        get_select_state = utils.vert_select_get_func(umesh)
+                        get_select_state = utils.get_vert_select_simple_func(umesh)
 
                     for f in utils.calc_visible_uv_faces_iter(umesh):
                         selected_corners = sum(get_select_state(crn) for crn in f.loops)
@@ -1860,7 +1845,7 @@ class UNIV_OT_Select_Edge_Grow_VIEW2D(UNIV_OT_Select_Edge_Grow_Base):
     def execute(self, context):
         umeshes = UMeshes(report=self.report)
 
-        if umeshes.elem_mode not in ("VERT", "EDGE"):
+        if umeshes.elem_mode == "FACE":
             # self.report(
             #     {"INFO"}, f'Edge Grow not work in "{umeshes.elem_mode}" mode, run grow instead'
             # )
@@ -1997,7 +1982,7 @@ class UNIV_OT_Select_Edge_Grow_VIEW3D(UNIV_OT_Select_Edge_Grow_Base):
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv(report=self.report, verify_uv=False)
 
-        if umeshes.elem_mode not in ("VERT", "EDGE"):
+        if umeshes.elem_mode == "FACE":
             return bpy.ops.mesh.univ_select_grow(grow=self.grow, clamp_on_seam=not self.ignore_seams)  # noqa
 
         umeshes.set_sync()
@@ -2235,7 +2220,7 @@ class UNIV_OT_SelectTexelDensity_VIEW3D(Operator):
         else:
             if umeshes.sync:
                 if utils.USE_GENERIC_UV_SYNC:
-                    need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                    need_sync_validation_check = umeshes.elem_mode != "FACE"
                 else:
                     umeshes.elem_mode = "FACE"
 
@@ -2451,7 +2436,7 @@ class UNIV_OT_SelectByArea(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -2595,7 +2580,7 @@ class UNIV_OT_Stacked(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -2786,7 +2771,7 @@ class UNIV_OT_SelectByVertexCount_VIEW2D(UNIV_OT_SelectByVertexCount_Base):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -3041,7 +3026,7 @@ class UNIV_OT_SelectMode(Operator):
                                 umesh.update_tag = True
                             continue
 
-                        umesh.set_visible_faces_tag()
+                        umesh.tag_by_visible_faces()
                         select_get = utils.face_select_get_func(umesh)
                         for faces in Islands.calc_iter_ex(umesh):
                             if not utils.all_equal(faces, select_get):
@@ -3252,7 +3237,7 @@ class UNIV_OT_SelectMode(Operator):
                 umeshes.update_tag = False
 
                 for umesh in umeshes:
-                    umesh.set_visible_faces_tag()
+                    umesh.tag_by_visible_faces()
                     select_get = utils.face_select_get_func(umesh)
                     for faces in Islands.calc_iter_ex(umesh):
                         if not utils.all_equal(faces, select_get):
@@ -3316,12 +3301,12 @@ class UNIV_OT_LocalInvertSelection(Operator):
                             continue
 
                 if umeshes.elem_mode == "VERT" and not has_selected_faces:
-                    get_vert_select = utils.vert_select_get_func(umesh)
+                    get_vert_select = utils.get_vert_select_simple_func(umesh)
                     for crn in isl.corners_iter():
                         if not get_vert_select(crn):
                             to_select.append(crn)
                 elif umeshes.elem_mode == "EDGE" and not has_selected_faces:
-                    get_edge_select = utils.edge_select_get_func(umesh)
+                    get_edge_select = utils.get_edge_select_simple_func(umesh)
                     for crn in isl.corners_iter():
                         if not get_edge_select(crn):
                             to_select.append(crn)
@@ -3385,7 +3370,7 @@ class UNIV_OT_LocalInvertSelection_VIEW3D(Operator):
                 umesh, with_seams=not self.ignore_seams
             ):
                 if isl.is_full_face_selected():
-                    if umeshes.elem_mode in ("VERT", "EDGE"):
+                    if umeshes.elem_mode != "FACE":
                         full_selected_islands.append(isl)
                     continue
 

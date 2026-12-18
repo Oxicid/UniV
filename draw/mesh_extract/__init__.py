@@ -52,8 +52,8 @@ def extract_non_sync_select_data(umesh: utypes.UMesh):
     flat_tris = []
     normals = []
 
-    vert_select_get = utils.vert_select_get_func(umesh)
-    edge_select_get = utils.edge_select_get_func(umesh)
+    vert_select_get = utils.get_vert_select_simple_func(umesh)
+    edge_select_get = utils.get_edge_select_simple_func(umesh)
     # uv = umesh.uv
     match bpy.context.tool_settings.uv_select_mode:
         case "VERTEX":

@@ -989,7 +989,7 @@ class UNIV_OT_Flatten(bpy.types.Operator):
                 islands = utypes.MeshIslands.calc_with_hidden(umesh)
 
             for faces in islands:
-                pivot_prev = utils.calc_vert_centroid_from_faces(faces)
+                pivot_prev = utils.calc_vert_centroid_from_faces(faces.faces)
                 area_prev = utils.calc_total_area_3d(faces)
                 area_new = 0.0
                 pivot_new = Vector()

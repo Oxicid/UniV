@@ -50,7 +50,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
             umeshes.calc_aspect_ratio(from_mesh=False)
 
         umeshes.fix_context()
-        if umeshes.elem_mode in ("VERT", "EDGE"):
+        if umeshes.elem_mode != "FACE":
             umeshes.filter_by_selected_uv_edges()
             islands_calc_type = utypes.Islands.calc_visible
         else:
@@ -125,7 +125,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
                     crn[uv].pin_uv = True
 
             # Select for unwrap.
-            if umeshes.elem_mode in ("VERT", "EDGE"):
+            if umeshes.elem_mode != "FACE":
                 isl.select = True
             else:
                 face_select = utils.face_select_func(isl.umesh)
@@ -139,7 +139,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
             isl = straight_isl.isl
             # NOTE: The aspect ratio must be restored before applying the texel in order to use the correct UV area.
             isl.reset_aspect_ratio()
-            if umeshes.elem_mode in ("VERT", "EDGE"):
+            if umeshes.elem_mode != "FACE":
                 isl.select = False
             else:
                 face_deselect = utils.face_deselect_func(isl.umesh)
@@ -155,7 +155,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
             umesh = isl.umesh
 
             segment: utypes.Segment = straight_isl.segment
-            if umeshes.elem_mode in ("VERT", "EDGE"):
+            if umeshes.elem_mode != "FACE":
                 set_edge_select = utils.edge_select_linked_set_func(umesh)
                 for adv_crn in segment:
                     if adv_crn.invert:
@@ -187,10 +187,10 @@ class UNIV_OT_Straight(bpy.types.Operator):
         to_segmenting_corners = []
 
         is_boundary = utils.is_boundary_func(umesh)
-        get_edge_select = utils.edge_select_get_func(umesh)
+        get_edge_select = utils.get_edge_select_simple_func(umesh)
         get_face_select = utils.face_select_get_func(umesh)
 
-        if umesh.elem_mode in ("VERT", "EDGE"):
+        if umesh.elem_mode != "FACE":
             for crn in isl.corners_iter():
                 if get_edge_select(crn):
                     if is_boundary(crn):
@@ -221,7 +221,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
 
     @staticmethod
     def need_hide(umesh):
-        if umesh.elem_mode in ("VERT", "EDGE"):
+        if umesh.elem_mode != "FACE":
             if umesh.sync:
                 if utils.USE_GENERIC_UV_SYNC:
                     if not umesh.sync_valid:
@@ -258,7 +258,7 @@ class UNIV_OT_Straight(bpy.types.Operator):
         # TODO: Find out why the angle needs to start at −180 here, and why its sign has to be inverted.
         start_angle = math.pi
         last_angle = -math.pi
-        if segment.umesh.elem_mode in ("VERT", "EDGE"):
+        if segment.umesh.elem_mode != "FACE":
             if tar_adv_crn.invert or tar_adv_crn.is_pair:
                 start_angle = -start_angle
                 last_angle = -last_angle

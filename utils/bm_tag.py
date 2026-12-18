@@ -205,7 +205,6 @@ def is_boundary_3d_func(_umesh=None, *, with_seam=True, with_contiguous_check=Tr
     if with_seam:
         if invisible_check:
             if with_contiguous_check:
-
                 def is_boundary(crn: BMLoop):
                     e = crn.edge
                     if not e.is_contiguous or e.seam:
@@ -213,7 +212,6 @@ def is_boundary_3d_func(_umesh=None, *, with_seam=True, with_contiguous_check=Tr
                     return crn.link_loop_radial_prev.face.hide
 
             else:
-
                 def is_boundary(crn: BMLoop):
                     e = crn.edge
                     if e.is_boundary or e.seam:
@@ -222,13 +220,11 @@ def is_boundary_3d_func(_umesh=None, *, with_seam=True, with_contiguous_check=Tr
 
         else:
             if with_contiguous_check:
-
                 def is_boundary(crn: BMLoop):
                     e = crn.edge
                     return not e.is_contiguous or e.seam
 
             else:
-
                 def is_boundary(crn: BMLoop):
                     e = crn.edge
                     return e.is_boundary or e.seam
@@ -238,25 +234,21 @@ def is_boundary_3d_func(_umesh=None, *, with_seam=True, with_contiguous_check=Tr
     # Without seam.
     if invisible_check:
         if with_contiguous_check:
-
             def is_boundary(crn: BMLoop):
                 if not crn.edge.is_contiguous:
                     return True
                 return crn.link_loop_radial_prev.face.hide
 
         else:
-
             def is_boundary(crn: BMLoop):
                 return crn.edge.is_boundary or crn.link_loop_radial_prev.face.hide
 
     else:
         if with_contiguous_check:
-
             def is_boundary(crn: BMLoop):
                 return not crn.edge.is_contiguous
 
         else:
-
             def is_boundary(crn: BMLoop):
                 return crn.edge.is_boundary
 

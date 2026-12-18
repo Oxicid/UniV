@@ -114,7 +114,7 @@ class UNIV_OT_Check_Zero(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -196,7 +196,7 @@ class UNIV_OT_Check_Flipped(Operator):
         need_sync_validation_check = False
         if umeshes.sync:
             if utils.USE_GENERIC_UV_SYNC:
-                need_sync_validation_check = umeshes.elem_mode in ("VERT", "EDGE")
+                need_sync_validation_check = umeshes.elem_mode != "FACE"
             else:
                 umeshes.elem_mode = "FACE"
 
@@ -444,7 +444,7 @@ scaled islands from the calculation, focusing only on actual stretches"""
                         over_faces.append(f)
 
                 if over_faces:
-                    if umesh.sync and umesh.elem_mode in ("VERT", "EDGE"):
+                    if umesh.sync and umesh.elem_mode != "FACE":
                         umesh.sync_from_mesh_if_needed()
 
                     set_face_select = utils.face_select_linked_func(umesh)
@@ -496,7 +496,7 @@ scaled islands from the calculation, focusing only on actual stretches"""
 
     @staticmethod
     def is_full_edge_selected_in_seq(umeshes):
-        if umeshes.elem_mode in ("FACE", "ISLAND"):
+        if umeshes.elem_mode == "FACE":
             for umesh in umeshes:
                 face_select_get = utils.face_select_get_func(umesh)
                 if not all(
@@ -507,7 +507,7 @@ scaled islands from the calculation, focusing only on actual stretches"""
                     return False
         else:
             for umesh in umeshes:
-                edge_select_get = utils.edge_select_get_func(umesh)
+                edge_select_get = utils.get_edge_select_simple_func(umesh)
                 if not all(edge_select_get(crn_edge) for crn_edge in umesh.sequence):
                     return False
         return True
@@ -769,6 +769,7 @@ class UNIV_OT_Check_Overlap(Operator):
                 all_islands.extend(adv_islands)
 
             overlapped = utypes.UnionIslands.calc_overlapped_island_groups(all_islands, threshold)
+            isl: utypes.UnionIslands | utypes.AdvIsland
             for isl in overlapped:
                 if isinstance(isl, utypes.AdvIsland):
                     count += 1

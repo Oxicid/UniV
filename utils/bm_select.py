@@ -214,6 +214,31 @@ else:
 
         return catcher(umesh.uv)
 
+if USE_GENERIC_UV_SYNC:
+    def get_face_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMFace], bool]:
+        """ Get selection state, without visible check. """
+        if umesh.sync and not umesh.sync_valid:
+            select_get = BMFace.select.__get__
+        else:
+            select_get = BMFace.uv_select.__get__
+        return select_get
+
+else:
+    def get_face_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMFace], bool]:
+        def catcher(uv):
+            if umesh.sync:
+                select_get = BMFace.select.__get__
+            else:
+                if umesh.elem_mode == "EDGE":
+                    def select_get(f):
+                        return all(crn[uv].select_edge for crn in f.loops)
+
+                else:
+                    def select_get(f):
+                        return all(crn[uv].select for crn in f.loops)
+
+            return select_get
+        return catcher(umesh.uv)
 
 if USE_GENERIC_UV_SYNC:
 
@@ -710,42 +735,34 @@ else:
 
 
 if USE_GENERIC_UV_SYNC:
-    # NOTE: This does not check whether the face is visible. It is necessary to check its visibility yourself.
-    def edge_select_get_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
-        def inner(sync, sync_valid):
-            select_get = BMLoop.uv_select_edge.__get__
-            if sync and not sync_valid:
+    def get_edge_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
+        """ Get selection state, without visible check."""
+        select_get = BMLoop.uv_select_edge.__get__
+        if umesh.sync and not umesh.sync_valid:
+            def select_get(crn):  # noqa
+                return crn.edge.select
 
-                def select_get(crn):  # noqa
-                    return crn.edge.select
-
-            return select_get
-
-        return inner(umesh.sync, umesh.sync_valid)
+        return select_get
 
 else:
-
-    def edge_select_get_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
-        def inner(uv, sync):
+    def get_edge_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
+        def catcher(uv, sync):
             if sync:
-
                 def select_get(crn):
                     return crn.edge.select
 
             else:
-
                 def select_get(crn):
                     return crn[uv].select_edge
 
             return select_get
-
-        return inner(umesh.uv, umesh.sync)
+        return catcher(umesh.uv, umesh.sync)
 
 
 def edge_deselect_safe_3d_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], None]:
     """In VERTEX sync mode, deselecting an edge also affects neighboring edges - this preserves that behavior, even for unintended edges."""
     assert umesh.sync
-    assert umesh.elem_mode in ("VERT", "EDGE")
+    assert umesh.elem_mode != "FACE"
 
     if umesh.elem_mode == "EDGE":
 
@@ -777,7 +794,6 @@ if USE_GENERIC_UV_SYNC:
                 crn.vert.select = True
 
         else:
-
             def select_set(crn):
                 crn.vert.select = True
                 crn.uv_select_vert = True
@@ -785,55 +801,42 @@ if USE_GENERIC_UV_SYNC:
         return select_set
 
 else:
-
     def vert_select_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], None]:  # noqa
         def catcher(uv, sync):
             if sync:
-
                 def select_set(crn):
                     crn.vert.select = True
 
             else:
-
                 def select_set(crn):
                     crn[uv].select = True
 
             return select_set
-
         return catcher(umesh.uv, umesh.sync)
 
 
 if USE_GENERIC_UV_SYNC:
+    def get_vert_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
+        select_get = BMLoop.uv_select_vert.__get__
+        if umesh.sync and not umesh.sync_valid:
+            def select_get(crn):
+                return crn.vert.select
 
-    def vert_select_get_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
-        def inner(sync, sync_valid):
-            select_get = BMLoop.uv_select_vert.__get__
-            if sync and not sync_valid:
-
-                def select_get(crn):  # noqa
-                    return crn.vert.select
-
-            return select_get
-
-        return inner(umesh.sync, umesh.sync_valid)
+        return select_get
 
 else:
-
-    def vert_select_get_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
-        def inner(uv, sync):
+    def get_vert_select_simple_func(umesh: "utypes.UMesh") -> typing.Callable[[BMLoop], bool]:
+        def catcher(uv, sync):
             if sync:
-
                 def select_get(crn):  # noqa
                     return crn.vert.select
 
             else:
-
                 def select_get(crn):
                     return crn[uv].select
 
             return select_get
-
-        return inner(umesh.uv, umesh.sync)
+        return catcher(umesh.uv, umesh.sync)
 
 
 if USE_GENERIC_UV_SYNC:
@@ -1010,7 +1013,7 @@ def batch_select_faces(umesh, faces: typing.Sequence[BMFace], select_linked: boo
                     crn_.uv_select_vert = True
                     crn_.uv_select_edge = True
 
-        if umesh.elem_mode in ("VERT", "EDGE"):
+        if umesh.elem_mode != "FACE":
             if umesh.sync:
                 if not umesh.sync_valid:
                     umesh.bm.uv_select_sync_valid = True
@@ -1386,7 +1389,7 @@ else:
     def has_any_vert_select_func(umesh: "utypes.UMesh"):
         def catcher(uv):
             if umesh.sync:
-                if umesh.elem_mode in ("VERT", "EDGE"):
+                if umesh.elem_mode != "FACE":
                     return lambda f: any(v.select for v in f.verts)
                 else:
                     return lambda f: f.select
