@@ -41,6 +41,7 @@ def calc_face_area_3d(f, scale) -> float:
         n += v_prev_yzx
 
         v_prev = v_curr
+    # TODO: Need multiply to 0.5 ???
     return n.length
 
 def calc_face_area_from_coords_3d_squared(coords) -> float:
@@ -231,15 +232,18 @@ def calc_max_length_uv_crn_with_dist(corners, uv):
 
 
 def is_flipped_uv(f, uv) -> bool:
-    """NOTE: The algorithm is resistant to very small faces."""
-    area = 0.0
-    corners = f.loops
-    prev = corners[-1][uv].uv
-    for crn in corners:
-        curr = crn[uv].uv
-        area += prev.cross(curr)
-        prev = curr
-    return area < -2.99e-08  # Non-flipped faces also have a slightly negative value.
+    crn_iter = crn_first = f.loops[0]
+
+    cross: float = 0.0
+    crn_uv = crn_iter[uv].uv
+    while True:
+        crn_iter = crn_iter.link_loop_next
+        crn_uv_next = crn_iter[uv].uv
+        cross += (crn_uv_next[0] - crn_uv[0]) * (crn_uv_next[1] + crn_uv[1])
+        if crn_iter == crn_first:
+            break
+        crn_uv = crn_uv_next
+    return cross > 0.0
 
 
 def point_inside_face(pt, f, uv):
