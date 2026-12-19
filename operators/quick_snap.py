@@ -111,7 +111,10 @@ class QuickSnap_KDMeshes:
         for umesh in self.umeshes:
             faces = utils.calc_visible_uv_faces(umesh)
             if faces:
-                f_isl = AdvIsland(faces, umesh)
+                if isinstance(faces, list):
+                    f_isl = AdvIsland(faces, umesh)
+                else:
+                    f_isl = AdvIsland(list(faces), umesh)
                 isl = Islands([f_isl], umesh)
                 kdmesh = KDMesh(umesh, isl)
                 kdmesh.calc_all_trees()

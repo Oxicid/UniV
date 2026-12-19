@@ -59,8 +59,7 @@ class UNIV_OT_ResetScale(Operator, utils.OverlapHelper):
             umesh.value = umesh.check_uniform_scale(report=self.report)
 
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         all_islands: list[AdvIsland | UnionIslands] = []
 
@@ -276,10 +275,14 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         layout.prop(self, "use_aspect")
 
     def execute(self, context):
+        return self.execute_ex(context)
+
+    # @utils.profile()
+    def execute_ex(self, context):
         umeshes = UMeshes(report=self.report)
         is_uv_area = context.area.ui_type == "UV"
         if not is_uv_area:
-            umeshes.set_sync(True)
+            umeshes.sync_invalidate_for_3d()
 
         if self.use_aspect:
             umeshes.calc_aspect_ratio(from_mesh=not is_uv_area)
@@ -347,19 +350,19 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         transform_acc = Matrix.Identity(2)
         scale_acc = Vector((1.0, 1.0))
 
-        flat_3d_coords = np.array(
-            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.flat_3d_coords],
-            dtype=np.float32,
-        )
+        flat_3d_coords = isl.flat_3d_coords_to_numpy()
         vec_ac = flat_3d_coords[:, 0] - flat_3d_coords[:, 2]
         vec_bc = flat_3d_coords[:, 1] - flat_3d_coords[:, 2]
-        flat_uv_coords = np.array(
-            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in isl.uv_coord_triplet_from_tris],
-            dtype=np.float32,
-        )
-        weights = np.array(
-            list(isl.weights) if isinstance(isl.weights, itertools.chain) else isl.weights, dtype=np.float32
-        )
+
+        flat_uv_coords = isl.uv_coord_triplet_from_tris_to_numpy()
+
+        if isinstance(isl.weights, itertools.chain):
+            weights = np.array(list(isl.weights), dtype=np.float32)
+        elif isinstance(isl.weights, list):
+            weights = np.array(isl.weights, dtype=np.float32)
+        else:
+            assert isinstance(isl.weights, np.ndarray)
+            weights = isl.weights
 
         for _ in range(10):
             m00 = flat_uv_coords[:, 0, 0] - flat_uv_coords[:, 2, 0]
@@ -641,8 +644,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         if self.use_aspect:
             # TODO: Implement exact aspect for materials (get aspect by face mat id)
@@ -685,7 +687,10 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         for umesh in unselected_umeshes:
             faces = utils.calc_visible_uv_faces(umesh)
             if faces:
-                adv_islands = AdvIsland(faces, umesh)
+                if isinstance(faces, list):
+                    adv_islands = AdvIsland(faces, umesh)
+                else:
+                    adv_islands = AdvIsland(list(faces), umesh)
                 tot_area_uv += adv_islands.calc_area_uv()
                 tot_area_3d += adv_islands.calc_area_3d(scale=umesh.value)
 
@@ -727,8 +732,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         if self.use_aspect:
             umeshes.calc_aspect_ratio(from_mesh=not self.bl_idname.startswith("UV"))
@@ -740,8 +744,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
         unselected_umeshes = UMeshes.view_layer_context_unselected_with_uv()
         for umesh in unselected_umeshes:
             umesh.value = umesh.check_uniform_scale(report=self.report)
-        unselected_umeshes.set_sync()
-        unselected_umeshes.sync_invalidate()
+        unselected_umeshes.sync_invalidate_for_3d()
 
         tot_area_uv = tot_area_3d = 0
         for umesh in umeshes:
@@ -877,8 +880,7 @@ class UNIV_OT_TexelDensitySet_VIEW3D(Operator):
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         cancel = False
         if not umeshes.is_edit_mode:
@@ -1008,8 +1010,7 @@ class UNIV_OT_TexelDensityGet_VIEW3D(Operator):
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         cancel = False
         if umeshes.is_edit_mode:
@@ -1104,8 +1105,7 @@ class UNIV_OT_CalcUDIMsFrom_3DArea(Operator):
     def execute(self, context):
         umeshes = UMeshes(report=self.report)
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         has_selected = False
         if umeshes.is_edit_mode:
@@ -1155,8 +1155,7 @@ class UNIV_OT_Calc_UV_Area(Operator):
     def execute(self, context):
         umeshes = UMeshes(report=self.report)
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         has_selected = False
         if umeshes.is_edit_mode:
@@ -1201,8 +1200,7 @@ class UNIV_OT_Calc_UV_Coverage(Operator):
     def execute(self, context):
         umeshes = UMeshes(report=self.report)
         if not self.bl_idname.startswith("UV") or not umeshes.is_edit_mode:
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         has_selected = False
         if umeshes.is_edit_mode:

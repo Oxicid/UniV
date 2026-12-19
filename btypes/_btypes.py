@@ -580,6 +580,23 @@ class vec2f(vec2Base):
     x: c_float
     y: c_float
 
+class vec3Base(StructBase):
+    """Base for vec2i, vec2s, vec2f."""
+
+    def __setitem__(self, i, val):
+        setattr(self, ("x", "y", "z")[i], val)
+
+    # Allow subscript, but avoid for performance reasons
+    def __getitem__(self, i):
+        return getattr(self, ("x", "y", "z")[i])
+
+    def __iter__(self):
+        return iter((self.x, self.y, self.z))
+
+class vec3f(vec3Base):
+    x: c_float
+    y: c_float
+    z: c_float
 
 from .. import utypes
 class rctf(StructBase, utypes.bbox.BBox):
@@ -2224,5 +2241,20 @@ class Py_ImBuf(StructBase):
     @classmethod
     def get_fields(cls, ibuf) -> ImBuf:
         return cls.get_fields_from_pyobj(ibuf).ibuf.contents
+
+
+# noinspection PyTypeHints
+class Py_MathutilsVector(StructBase):
+    if version >= (5, 2, 0):
+        pyhead: PyObject_HEAD
+    else:
+        pyhead: PyObject_VAR_HEAD
+    data: POINTER(c_float)
+    cb_user: c_void_p
+    cb_type: c_uint8
+    cb_subtype: c_uint8
+    flag: c_uint8
+    vec_num: c_int
+
 
 StructBase._init_structs()  # noqa

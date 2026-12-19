@@ -9,7 +9,7 @@ import ctypes
 from .. import btypes
 from .. import utypes
 from .. import utils
-from ctypes import c_int, c_float, c_double, c_void_p, c_bool, c_ssize_t, POINTER, byref
+from ctypes import c_int, c_float, c_double, c_void_p, c_bool, POINTER, byref, py_object
 
 EXPECTED_FASTAPI_VERSION = 9
 
@@ -20,7 +20,7 @@ class FastAPI:
 
     @classmethod
     def load(cls):
-        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=True)
+        cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
             cls.close()
@@ -29,20 +29,16 @@ class FastAPI:
 
         bversion = c_int.in_dll(cls.lib, 'bversion')
         bversion.value = cls.version_to_int()
-
-        Py_BM_elem_offset = ctypes.c_size_t.in_dll(cls.lib, 'Py_BM_elem_offset')
-        Py_BM_elem_offset.value = getattr(btypes.BPy_BMElem.ele, "offset")
-
-        # PyObject_ob_type_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_ob_type_offset")
-        # PyObject_ob_type_offset.value =  btypes.PyObject_HEAD.ob_type.offset
-
-        # PyList_ob_item_offset = ctypes.c_size_t.in_dll(cls.lib, "PyList_ob_item_offset")
-        # PyList_ob_item_offset.value = getattr(btypes.PyList.ob_item, "offset")
-
-        # PyObject_VAR_HEAD_ob_size_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_VAR_HEAD_ob_size_offset")
-        # PyObject_VAR_HEAD_ob_size_offset.value = btypes.PyObject_VAR_HEAD.ob_size.offset
-
         cls.failed_version = -1
+
+        if not cls.init_offsets():
+            cls.close()
+            print("UniV: The FastAPI load was interrupted due to changes in Python's structure. \n"
+                  "Download the latest version to ensure that this issue has been resolved. \n"
+                  "Otherwise, submit a bug report specifying your OS and Blender version."
+                  )
+            return
+
         cls.init_linear_solver()
         cls.init_extract_data()
         cls.init_c_umesh()
@@ -206,6 +202,66 @@ class FastAPI:
         return int(f"{v[0]}{str(v[1]).zfill(2)}{str(v[2]).zfill(2)}")
 
     @classmethod
+    def init_offsets(cls) -> bool:
+        Py_BM_elem_offset = ctypes.c_size_t.in_dll(cls.lib, 'Py_BM_elem_offset')
+        Py_BM_elem_offset.value = getattr(btypes.BPy_BMElem.ele, "offset")
+
+        PyObject_ob_type_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_ob_type_offset")
+        PyObject_ob_type_offset.value = btypes.PyObject_HEAD.ob_type.offset
+
+        PyObject_VAR_HEAD_ob_size_offset = ctypes.c_size_t.in_dll(cls.lib, "PyObject_VAR_HEAD_ob_size_offset")
+        PyObject_VAR_HEAD_ob_size_offset.value = btypes.PyObject_VAR_HEAD.ob_size.offset
+
+
+        tmp_lst = [-6, -5, 0, 1, 256, 257]
+        c_PyList = btypes.PyObject_VAR_HEAD.from_address(id(tmp_lst))
+        PyList_type_address = ctypes.c_void_p.in_dll(cls.lib, "PyList_type_address")
+        PyList_type_address.value = c_PyList.ob_base.ob_type
+
+        PyList_ob_item_offset = ctypes.c_size_t.in_dll(cls.lib, "PyList_ob_item_offset")
+        PyList_ob_item_offset.value = getattr(btypes.PyList.ob_item, "offset")
+
+
+        tmp_tuple = tuple(tmp_lst)
+        c_PyTuple = btypes.PyObject_VAR_HEAD.from_address(id(tmp_tuple))
+        PyTuple_type_address = ctypes.c_void_p.in_dll(cls.lib, "PyTuple_type_address")
+        PyTuple_type_address.value = c_PyTuple.ob_base.ob_type
+
+        PyTuple_ob_item_offset = ctypes.c_size_t.in_dll(cls.lib, "PyTuple_ob_item_offset")
+        PyTuple_ob_item_offset.value = getattr(btypes.PyTuple.ob_item, "offset")
+
+        arr_of_int_pointers_t = ctypes.c_void_p*6
+        cls.lib.PySequence_test.argtypes = (py_object, py_object, arr_of_int_pointers_t)
+        cls.lib.PySequence_test.restype = c_bool
+
+        arr_of_int_pt = arr_of_int_pointers_t()
+        for i, val in enumerate(tmp_tuple):
+            arr_of_int_pt[i] = id(val)
+
+        if not cls.lib.PySequence_test(tmp_lst, tmp_tuple, arr_of_int_pt):
+            return False
+
+        import mathutils
+        tmp_vec = mathutils.Vector((-1.0, 0.0, 1.0))
+        c_PyMathutils_Vector = btypes.PyObject_HEAD.from_address(id(tmp_vec))
+        c_PyMathutils_Vector_type_address = ctypes.c_void_p.in_dll(cls.lib, "c_PyMU_Vector_type_address")
+        c_PyMathutils_Vector_type_address.value = c_PyMathutils_Vector.ob_type
+
+        c_PyMathutils_Vector_size_offset = ctypes.c_size_t.in_dll(cls.lib, "c_PyMU_Vector_size_offset")
+        c_PyMathutils_Vector_size_offset.value = getattr(btypes.Py_MathutilsVector.vec_num, "offset")
+
+        c_PyMathutils_Vector_data_offset = ctypes.c_size_t.in_dll(cls.lib, "c_PyMU_Vector_data_offset")
+        c_PyMathutils_Vector_data_offset.value = btypes.Py_MathutilsVector.data.offset
+
+        cls.lib.PyMathutils_Vector_test.argtypes = (py_object, )
+        cls.lib.PyMathutils_Vector_test.restype = c_bool
+
+        if not cls.lib.PyMathutils_Vector_test(tmp_vec):
+            return False
+
+        return True
+
+    @classmethod
     def init_linear_solver(cls):
         lib = cls.lib
 
@@ -367,29 +423,59 @@ class FastAPI:
 
         for c_method in c_py_islands_methods:
             c_umesh_method = getattr(lib, c_method)
-            c_umesh_method.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh))
+            c_umesh_method.argtypes = (py_object, POINTER(btypes.c_UMesh))
             c_umesh_method.restype = c_bool
 
-        lib.PyAdvIsland_calc_bbox.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh))
+        lib.PyAdvIsland_calc_bbox.argtypes = (py_object, POINTER(btypes.c_UMesh))
         lib.PyAdvIsland_calc_bbox.restype = btypes.rctf
 
-        lib.PyAdvIsland_move.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f)
+        lib.PyAdvIsland_move.argtypes = (py_object, POINTER(btypes.c_UMesh), btypes.vec2f)
         lib.PyAdvIsland_move.restype = c_bool
 
-        lib.PyAdvIsland_rotate.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), c_float, btypes.vec2f, c_float)
+        lib.PyAdvIsland_rotate.argtypes = (py_object, POINTER(btypes.c_UMesh), c_float, btypes.vec2f, c_float)
         lib.PyAdvIsland_rotate.restype = c_bool
 
-        lib.PyAdvIsland_rotate_simple.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), c_float, c_float)
+        lib.PyAdvIsland_rotate_simple.argtypes = (py_object, POINTER(btypes.c_UMesh), c_float, c_float)
         lib.PyAdvIsland_rotate_simple.restype = c_bool
 
-        lib.PyAdvIsland_scale.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f)
+        lib.PyAdvIsland_scale.argtypes = (py_object, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f)
         lib.PyAdvIsland_scale.restype = c_bool
 
-        lib.PyAdvIsland_scale_simple.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f)
+        lib.PyAdvIsland_scale_simple.argtypes = (py_object, POINTER(btypes.c_UMesh), btypes.vec2f)
         lib.PyAdvIsland_scale_simple.restype = c_bool
 
-        lib.PyAdvIsland_scale_with_move.argtypes = (ctypes.c_void_p, c_ssize_t, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f, btypes.vec2f)
+        lib.PyAdvIsland_scale_with_move.argtypes = (py_object, POINTER(btypes.c_UMesh), btypes.vec2f, btypes.vec2f, btypes.vec2f)
         lib.PyAdvIsland_scale_with_move.restype = c_bool
+
+        lib.PyAdvIsland_has_flip_with_noflip.argtypes = (py_object, POINTER(btypes.c_UMesh))
+        lib.PyAdvIsland_has_flip_with_noflip.restype = c_bool
+
+        lib.PyAdvIsland_calc_area_uv.argtypes = (py_object, POINTER(btypes.c_UMesh))
+        lib.PyAdvIsland_calc_area_uv.restype = c_float
+
+        # float PyAdvIsland_calc_area_3d(void *py_faces,
+        #                                void *py_tris,
+        #                                UMesh *umesh,
+        #                                const float3 scale,
+        #                                bool areas_to_weight,
+        #                                float *r_weight,
+        #                                int &r_weight_size)
+        lib.PyAdvIsland_calc_area_3d.argtypes = (py_object,
+                                                 py_object,
+                                                 POINTER(btypes.c_UMesh),
+                                                 btypes.vec3f,
+                                                 c_bool,
+                                                 POINTER(c_float),
+                                                 POINTER(c_int),
+                                                 )
+        lib.PyAdvIsland_calc_area_3d.restype = c_float
+
+        lib.PyAdvIsland_flat_3d_coords_to_numpy.argtypes = (py_object, POINTER(c_float))
+        lib.PyAdvIsland_flat_3d_coords_to_numpy.restype = None
+
+        lib.PyAdvIsland_uv_coord_triplet_from_tris_to_numpy.argtypes = (py_object, POINTER(c_float))
+        lib.PyAdvIsland_uv_coord_triplet_from_tris_to_numpy.restype = None
+
 
     @classmethod
     def init_c_ray(cls):
@@ -471,7 +557,6 @@ class ExtractData:
 
         r_tris_size = c_int()
         r_lines_size = c_int()
-
         FastAPI.lib.UniV_extract_data_padding2d(byref(c_umesh),
                                                 pad,
                                                 tris.ctypes.data_as(POINTER(c_float)),

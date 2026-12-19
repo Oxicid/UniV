@@ -1734,8 +1734,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
 
         if umeshes.is_edit_mode:
             if not self.bl_idname.startswith("UV"):
-                umeshes.set_sync()
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
 
             selected_umeshes, visible_umeshes = umeshes.filtered_by_selected_and_visible_uv_faces()
             umeshes = selected_umeshes if selected_umeshes else visible_umeshes
@@ -1951,8 +1950,7 @@ class UNIV_OT_Rotate_VIEW3D(utypes.RayCastAndPick):
 
         if umeshes.is_edit_mode:
             if not self.bl_idname.startswith("UV"):
-                umeshes.set_sync()
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
 
             selected_umeshes, visible_umeshes = umeshes.filtered_by_selected_and_visible_uv_faces()
             umeshes = selected_umeshes if selected_umeshes else visible_umeshes
@@ -2704,8 +2702,7 @@ class UNIV_OT_Home(Operator):
         umeshes.update_tag = False
 
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         if umeshes.is_edit_mode:
             selected_umeshes, unselected_umeshes = (
@@ -2880,8 +2877,7 @@ class UNIV_OT_Shift(Operator):
         # TODO: Remove gn modifier when shift without modifier
         umeshes = UMeshes()
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         if umeshes.is_edit_mode:
             selected_umeshes, unselected_umeshes = (
@@ -3339,8 +3335,7 @@ class UNIV_OT_Random(Operator, utils.OverlapHelper):
 
         if self.is_edit_mode:
             if not self.bl_idname.startswith("UV"):
-                umeshes.set_sync()
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
         else:
             umeshes.ensure(face=True)
 
@@ -3630,8 +3625,7 @@ class UNIV_OT_Orient(Operator, utils.OverlapHelper):
 
         if umeshes.is_edit_mode:
             if not self.bl_idname.startswith("UV"):
-                umeshes.set_sync()
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
 
             selected_edges = []
             selected_faces, visible = umeshes.filtered_by_selected_and_visible_uv_faces()
@@ -3661,7 +3655,7 @@ class UNIV_OT_Orient(Operator, utils.OverlapHelper):
             if not umeshes:
                 return umeshes.update()
 
-            umeshes.set_sync()
+            umeshes.sync_invalidate_for_3d()
             umeshes.ensure()  # TODO: Check without ensure
             if self.lock_overlap:
                 self.orient_islands_overlap_obj_mode(umeshes)
@@ -3913,8 +3907,7 @@ class UNIV_OT_Gravity_VIEW2D(Operator):
 
         if self.is_edit_mode:
             if not self.bl_idname.startswith("UV"):
-                umeshes.set_sync(True)
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
 
             self.world_orient(umeshes, extended=True)
             if self.skip_count == len(umeshes):

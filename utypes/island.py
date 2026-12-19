@@ -6,6 +6,7 @@ import bmesh
 import math
 import mathutils
 import typing
+import ctypes
 import itertools
 import numpy as np
 import contextlib
@@ -321,10 +322,10 @@ class SaveTransform:
 class AdvIsland:
     def __init__(
         self,
-        faces: list[BMFace] | tuple | typing.Iterable[BMFace] = (),
+        faces: list[BMFace],
         umesh: _umesh.UMesh | None = None,
     ):
-        self.faces: list[BMFace] | typing.Iterable[BMFace] = faces
+        self.faces: list[BMFace] = faces
         self.umesh: _umesh.UMesh = umesh
         self.value: float | int | Vector = -1  # value for different purposes
 
@@ -334,7 +335,7 @@ class AdvIsland:
         self.flat_3d_coords: list[Vector] | list[tuple[Vector, Vector, Vector]] = []
         self.is_flat_3d_coords_scaled: bool = False
 
-        self.weights: list[float] = []
+        self.weights: list[float] | np.ndarray = []
         # self.custom_value_2: int | float | Vector = -1
         self.convex_coords = []
         self._bbox: BBox | None = None
@@ -348,15 +349,13 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+            assert (isinstance(self.faces, list))
 
-                c_delta = btypes.vec2f()
-                c_delta.x = delta.x
-                c_delta.y = delta.y
+            c_delta = btypes.vec2f()
+            c_delta.x = delta.x
+            c_delta.y = delta.y
 
-                return fastapi.FastAPI.lib.PyAdvIsland_move(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_delta)
+            return fastapi.FastAPI.lib.PyAdvIsland_move(self.faces, byref(self.umesh.c_umesh), c_delta)
 
         if umath.vec_isclose_to_zero(delta):
             return False
@@ -377,18 +376,16 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                c_scale = btypes.vec2f()
-                c_scale.x = scale.x
-                c_scale.y = scale.y
+            assert isinstance(self.faces, list)
+            c_scale = btypes.vec2f()
+            c_scale.x = scale.x
+            c_scale.y = scale.y
 
-                c_pivot = btypes.vec2f()
-                c_pivot.x = pivot.x
-                c_pivot.y = pivot.y
+            c_pivot = btypes.vec2f()
+            c_pivot.x = pivot.x
+            c_pivot.y = pivot.y
 
-                return fastapi.FastAPI.lib.PyAdvIsland_scale(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale, c_pivot)
+            return fastapi.FastAPI.lib.PyAdvIsland_scale(self.faces, byref(self.umesh.c_umesh), c_scale, c_pivot)
 
         if umath.vec_isclose_to_uniform(scale):
             return False
@@ -407,22 +404,22 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                c_scale = btypes.vec2f()
-                c_scale.x = scale.x
-                c_scale.y = scale.y
+            assert isinstance(self.faces, list)
 
-                c_delta = btypes.vec2f()
-                c_delta.x = delta.x
-                c_delta.y = delta.y
+            c_scale = btypes.vec2f()
+            c_scale.x = scale.x
+            c_scale.y = scale.y
 
-                c_pivot = btypes.vec2f()
-                c_pivot.x = pivot.x
-                c_pivot.y = pivot.y
+            c_delta = btypes.vec2f()
+            c_delta.x = delta.x
+            c_delta.y = delta.y
 
-                return fastapi.FastAPI.lib.PyAdvIsland_scale_with_move(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale, c_delta, c_pivot)
+            c_pivot = btypes.vec2f()
+            c_pivot.x = pivot.x
+            c_pivot.y = pivot.y
+
+            return fastapi.FastAPI.lib.PyAdvIsland_scale_with_move(
+                self.faces, byref(self.umesh.c_umesh), c_scale, c_delta, c_pivot)
 
         if umath.vec_isclose_to_uniform(scale) and umath.vec_isclose_to_zero(delta):
             return False
@@ -442,15 +439,13 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
+            assert isinstance(self.faces, list)
 
-                c_scale = btypes.vec2f()
-                c_scale.x = scale.x
-                c_scale.y = scale.y
+            c_scale = btypes.vec2f()
+            c_scale.x = scale.x
+            c_scale.y = scale.y
 
-                return fastapi.FastAPI.lib.PyAdvIsland_scale_simple(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), c_scale)
+            return fastapi.FastAPI.lib.PyAdvIsland_scale_simple(self.faces, byref(self.umesh.c_umesh), c_scale)
 
         if umath.vec_isclose_to_uniform(scale):
             return False
@@ -481,13 +476,12 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                c_pivot = btypes.vec2f()
-                c_pivot.x = pivot.x
-                c_pivot.y = pivot.y
-                return fastapi.FastAPI.lib.PyAdvIsland_rotate(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), angle, c_pivot, aspect)
+            assert isinstance(self.faces, list)
+            c_pivot = btypes.vec2f()
+            c_pivot.x = pivot.x
+            c_pivot.y = pivot.y
+            return fastapi.FastAPI.lib.PyAdvIsland_rotate(
+                self.faces, byref(self.umesh.c_umesh), angle, c_pivot, aspect)
 
         if math.isclose(angle, 0, abs_tol=0.0001):
             return False
@@ -519,10 +513,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_rotate_simple(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh), angle, aspect)
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_rotate_simple(self.faces, byref(self.umesh.c_umesh), angle, aspect)
 
         if math.isclose(angle, 0, abs_tol=0.0001):
             return False
@@ -564,6 +556,52 @@ class AdvIsland:
 
     def save_transform(self, flip_if_needed=False):
         return SaveTransform(self, flip_if_needed)
+
+    def flat_3d_coords_to_numpy(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            assert isinstance(self.flat_3d_coords, list)
+            if self.flat_3d_coords:
+                assert isinstance(self.flat_3d_coords[0], tuple)
+                assert isinstance(self.flat_3d_coords[0][0], Vector)
+                assert len(self.flat_3d_coords[0]) == 3
+
+                tris_coords_3d = np.empty((len(self.flat_3d_coords), 3, 3), np.float32)
+
+                fastapi.FastAPI.lib.PyAdvIsland_flat_3d_coords_to_numpy(
+                    self.flat_3d_coords,
+                    tris_coords_3d.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+                )
+                return tris_coords_3d
+
+        return np.array([(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple())
+                         for pt_a, pt_b, pt_c in self.flat_3d_coords], dtype=np.float32)
+
+    def uv_coord_triplet_from_tris_to_numpy(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            assert isinstance(self.uv_coord_triplet_from_tris, list)
+            if self.uv_coord_triplet_from_tris:
+                assert isinstance(self.uv_coord_triplet_from_tris[0], tuple)
+                assert isinstance(self.uv_coord_triplet_from_tris[0][0], Vector)
+                assert len(self.uv_coord_triplet_from_tris[0]) == 3
+                assert len(self.uv_coord_triplet_from_tris[0][0]) == 2
+
+                tris_coords_uv = np.empty((len(self.uv_coord_triplet_from_tris), 3, 2), np.float32)
+
+                fastapi.FastAPI.lib.PyAdvIsland_uv_coord_triplet_from_tris_to_numpy(
+                    self.uv_coord_triplet_from_tris,
+                    tris_coords_uv.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+                )
+                return tris_coords_uv
+
+        return np.array(
+            [(pt_a.to_tuple(), pt_b.to_tuple(), pt_c.to_tuple()) for pt_a, pt_b, pt_c in
+             self.uv_coord_triplet_from_tris],
+            dtype=np.float32,
+        )
 
     def calc_uv_coord_triplet_from_tris(self):
         assert self.tris, "Calculate tris"
@@ -624,16 +662,14 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                c_bb = fastapi.FastAPI.lib.PyAdvIsland_calc_bbox(
-                    c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
-                xmin = c_bb.xmin
-                ymin = c_bb.xmax  # TODO: Implement c_BBox instead rctf
-                xmax = c_bb.ymin
-                ymax = c_bb.ymax
-                self._bbox = BBox(xmin, xmax, ymin, ymax)
-                return self._bbox
+            assert isinstance(self.faces, list)
+            c_bb = fastapi.FastAPI.lib.PyAdvIsland_calc_bbox(self.faces, byref(self.umesh.c_umesh))
+            xmin = c_bb.xmin
+            ymin = c_bb.xmax  # TODO: Implement c_BBox instead rctf
+            xmax = c_bb.ymin
+            ymax = c_bb.ymax
+            self._bbox = BBox(xmin, xmax, ymin, ymax)
+            return self._bbox
 
 
         if self.convex_coords:
@@ -666,6 +702,47 @@ class AdvIsland:
         return self.convex_coords
 
     def calc_area_3d(self, scale=None, areas_to_weight=False):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            assert isinstance(self.faces, list)
+            assert isinstance(self.tris, list)
+
+            if scale:
+                c_scale = btypes.vec3f()
+                c_scale.x = scale.x
+                c_scale.y = scale.y
+                c_scale.z = scale.z
+            else:
+                c_scale = btypes.vec3f()
+                c_scale.x = 1.0  # noqa
+                c_scale.y = 1.0  # noqa
+                c_scale.z = 1.0  # noqa
+
+            if areas_to_weight:
+                assert len(self.tris) > 0
+
+            np_weight = np.empty(len(self.tris), np.float32)
+            r_weight_size = ctypes.c_int()
+
+            area = fastapi.FastAPI.lib.PyAdvIsland_calc_area_3d(
+                self.faces,
+                self.tris,
+                byref(self.umesh.c_umesh),
+                c_scale,
+                areas_to_weight,
+                np_weight.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                byref(r_weight_size)
+            )
+            assert isinstance(area, float)
+            if areas_to_weight:
+                assert r_weight_size.value > 0
+                # self.weights = np_weight[:r_weight_size.value].copy()
+                self.weights = np_weight[:r_weight_size.value]
+
+            self.area_3d = area
+            return area
+
         area = 0.0
         if self.flat_3d_coords and scale:
             if self.is_flat_3d_coords_scaled:
@@ -676,25 +753,25 @@ class AdvIsland:
             it = ((a.vert.co, b.vert.co, c.vert.co) for a, b, c in self.tris)
 
         if areas_to_weight:
-            assert self.tris, "Calculate tris"
+            assert self.tris, "AdvIsland.calc_area_3d. Calculate Tris."
             weight_append = self.weights.append
             if scale:
                 if utils.vec_isclose(scale, scale.xxx):
                     x_component = abs(scale.x)
                     for va, vb, vc in it:
-                        ar = area_tri(va, vb, vc) * x_component
-                        weight_append(ar)
-                        area += ar
+                        w = area_tri(va, vb, vc) * x_component
+                        weight_append(w)
+                        area += w
                 else:
                     for va, vb, vc in it:
-                        ar = area_tri(va * scale, vb * scale, vc * scale)
-                        weight_append(ar)
-                        area += ar
+                        w = area_tri(va * scale, vb * scale, vc * scale)
+                        weight_append(w)
+                        area += w
             else:
                 for va, vb, vc in it:
-                    ar = area_tri(va, vb, vc)
-                    weight_append(ar)
-                    area += ar
+                    w = area_tri(va, vb, vc)
+                    weight_append(w)
+                    area += w
         elif scale:
             if self.tris:
                 if utils.vec_isclose(scale, scale.xxx):  # Uniform Scale
@@ -723,6 +800,15 @@ class AdvIsland:
         return area
 
     def calc_area_uv(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            assert isinstance(self.faces, list)
+            area = fastapi.FastAPI.lib.PyAdvIsland_calc_area_uv(self.faces, byref(self.umesh.c_umesh))
+            assert isinstance(area, float)
+            self.area_uv = area
+            return area
+
         area = 0.0
         uv = self.umesh.uv
         if self.uv_coord_triplet_from_tris:
@@ -919,9 +1005,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_selected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return all(f.select for f in self)
@@ -936,10 +1021,9 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                # print(f"ob_item address: {ctypes.addressof(c_list.ob_item.contents):#x}")
-                return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            # print(f"ob_item address: {ctypes.addressof(c_list.ob_item.contents):#x}")
+            return fastapi.FastAPI.lib.PyAdvIsland_is_full_face_deselected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(f.select for f in self)
@@ -954,9 +1038,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_full_edge_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_full_edge_deselected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(e.select for f in self for e in f.edges)
@@ -971,9 +1054,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_full_vert_deselected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_full_vert_deselected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not any(v.select for f in self for v in f.verts)
@@ -997,9 +1079,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_vert_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_partial_vert_selected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(v.select for face in self for v in face.verts)
@@ -1014,9 +1095,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_edge_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_partial_edge_selected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(e.select for face in self for e in face.edges)
@@ -1033,9 +1113,8 @@ class AdvIsland:
         from .. import fastapi
         if fastapi.FastAPI.lib:
             from .. import btypes
-            if isinstance(self.faces, list):
-                c_list = btypes.PyList.get_fields_from_pyobj(self.faces)
-                return fastapi.FastAPI.lib.PyAdvIsland_is_partial_face_selected(c_list.ob_item, len(self.faces), byref(self.umesh.c_umesh))
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_is_partial_face_selected(self.faces, byref(self.umesh.c_umesh))
 
         if self.umesh.sync and not self.umesh.sync_valid:
             return not utils.all_equal(f.select for f in self)
@@ -1117,6 +1196,12 @@ class AdvIsland:
         return max(self, key=lambda f: utils.calc_face_area_uv(f, uv))
 
     def has_flip_with_noflip(self):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            assert isinstance(self.faces, list)
+            return fastapi.FastAPI.lib.PyAdvIsland_has_flip_with_noflip(self.faces, byref(self.umesh.c_umesh))
+
         from ..utils import is_flipped_uv
 
         uv = self.umesh.uv
@@ -1165,10 +1250,18 @@ class AdvIsland:
                 flipped_faces.add(f)
             else:
                 no_flipped_faces.add(f)
-        assert no_flipped_faces and flipped_faces
+        # assert no_flipped_faces and flipped_faces
 
-        noflip = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, no_flipped_faces)], u)
-        flipped = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, flipped_faces)], u)
+        # NOTE: The is_flipped check may be inconsistent and return an empty array,
+        #  which can trigger various checks, so we return an empty list.
+        noflip = []
+        flipped = []
+        if no_flipped_faces:
+            noflip = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, no_flipped_faces)], u)
+
+        if flipped_faces:
+            flipped = Islands([AdvIsland(i, u) for i in Islands.calc_from_faces_iter_ex(u, flipped_faces)], u)
+
         assert sum(len(i) for i in chain(noflip, flipped)) == len(self), "Invisible faces affected"
 
         return noflip, flipped
@@ -1918,6 +2011,12 @@ class UnionIslands(Islands):
     def flat_3d_coords(self):
         return itertools.chain.from_iterable(isl.flat_3d_coords for isl in self)
 
+    def flat_3d_coords_to_numpy(self):
+        return np.concatenate([isl.flat_3d_coords_to_numpy() for isl in self.islands])
+
+    def uv_coord_triplet_from_tris_to_numpy(self):
+        return np.concatenate([isl.uv_coord_triplet_from_tris_to_numpy() for isl in self.islands])
+
     @property
     def uv_coord_triplet_from_tris(self):
         return itertools.chain.from_iterable(isl.uv_coord_triplet_from_tris for isl in self)
@@ -1929,7 +2028,7 @@ class UnionIslands(Islands):
 
     @property
     def flat_unique_uv_coords(self):
-        return itertools.chain.from_iterable(isl.flat_unique_uv_coords for isl in self)  # noqa
+        return itertools.chain.from_iterable(isl.flat_unique_uv_coords for isl in self)
 
     @property
     def select(self):

@@ -69,7 +69,7 @@ class UNIV_OT_RandomColor(Operator):
 
         if context.mode == "EDIT_MESH":
             if self.island_type == "MESH":
-                umeshes.set_sync(True)
+                umeshes.sync_invalidate_for_3d()
                 for u in umeshes:
                     u.sync_valid = False
 
@@ -1563,8 +1563,7 @@ class UNIV_OT_CopyToLayer(Operator):
         missed_target_meshes_count = 0
         if umeshes.is_edit_mode:
             if context.area.type != "IMAGE_EDITOR":
-                umeshes.set_sync()
-                umeshes.sync_invalidate()
+                umeshes.sync_invalidate_for_3d()
 
             selected, visible = umeshes.filtered_by_selected_and_visible_uv_edges()
             umeshes = selected if selected else visible

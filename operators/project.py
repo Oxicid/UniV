@@ -64,8 +64,7 @@ class UNIV_OT_Normal(bpy.types.Operator):
 
     def execute(self, context):
         umeshes = utypes.UMeshes.calc_with_no_uv(self.report, verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         if umeshes.is_edit_mode:
             selected, unselected = umeshes.filtered_by_selected_and_visible_uv_faces()
             if selected:
@@ -301,7 +300,7 @@ class UNIV_OT_BoxProject(bpy.types.Operator):
 
     def execute(self, context):
         umeshes = utypes.UMeshes.calc_with_no_uv(self.report, verify_uv=False)
-        umeshes.set_sync(True)
+        umeshes.sync_invalidate_for_3d()
         if self.is_edit_mode:
             selected, visible = umeshes.filtered_by_selected_and_visible_uv_faces()
             if selected:
@@ -516,8 +515,7 @@ class UNIV_OT_ViewProject(bpy.types.Operator):
 
     def execute(self, context):
         umeshes = utypes.UMeshes.calc_with_no_uv(self.report, verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
 
         self.area = context.area
         if self.area.type != "VIEW_3D":
@@ -800,8 +798,7 @@ class UNIV_OT_SmartProject(bpy.types.Operator):
         if context.mode == "EDIT_MESH":
             umeshes = utypes.UMeshes.calc_with_no_uv(self.report, verify_uv=False)
             umeshes.fix_context()
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
             if not context.active_object:
                 return umeshes.update()
@@ -893,8 +890,7 @@ class UNIV_OT_Flatten(bpy.types.Operator):
     def execute(self, context):
         umeshes = utypes.UMeshes(report=self.report)
         umeshes.fix_context()
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         is_edit_mode = umeshes.is_edit_mode
 
         if self.use_correct_aspect:
@@ -944,8 +940,7 @@ class UNIV_OT_Flatten(bpy.types.Operator):
 
             objects = [u.obj for u in umeshes]  # Create new objects for avoid UAF.
             umeshes = utypes.UMeshes.from_objects(objects, report=self.report)
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
             if self.use_correct_aspect:
                 umeshes.calc_aspect_ratio(from_mesh=True)
 
@@ -1438,8 +1433,7 @@ class UNIV_OT_FlattenCleanup(bpy.types.Operator):
     def execute(self, context):
         umeshes = utypes.UMeshes.calc_with_no_uv(report=self.report, verify_uv=False)
         umeshes.fix_context()
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
 
         removed_sk_counter = 0
         removed_modifiers = 0

@@ -419,8 +419,8 @@ class UNIV_OT_Stack_VIEW3D(bpy.types.Operator):
         self.counter = 0
         umeshes: UMeshes = UMeshes(report=self.report)
         umeshes.update_tag = False
-        if not umeshes.sync and context.area.ui_type != "UV":
-            umeshes.set_sync(True)
+        if context.area.ui_type != "UV":
+            umeshes.sync_invalidate_for_3d()
 
         if self.target_and_ref_ordering == "BETWEEN_SELECTED":
             self.stack_selected_between(umeshes)

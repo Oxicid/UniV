@@ -1202,8 +1202,7 @@ class UNIV_OT_Weld_VIEW3D(UNIV_OT_Weld):
 
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv(report=self.report, verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         for umesh in umeshes:
             umesh.aspect = utils.get_aspect_ratio(umesh) if self.use_aspect else 1.0
 
@@ -1435,8 +1434,7 @@ class UNIV_OT_Stitch_VIEW3D(UNIV_OT_Stitch):
 
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv(report=self.report, verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         umeshes.update_tag = False
 
         for umesh in umeshes:

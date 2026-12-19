@@ -940,8 +940,7 @@ class UNIV_OT_Unwrap_VIEW3D(utypes.RayCastAndPick):
         umeshes = utypes.UMeshes.calc_with_no_uv(self.report, verify_uv=False)
 
         umeshes.fix_context()
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
 
         from ..preferences import univ_settings
 

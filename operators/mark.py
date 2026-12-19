@@ -108,8 +108,7 @@ class UNIV_OT_Mark_VIEW3D(Operator):
             return UNIV_OT_Mark_VIEW2D.remove_seams_in_object_mode(self.report)
 
         umeshes = UMeshes.calc_all_objects_in_file(verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         umeshes.update_tag = False
 
         selected, visible = umeshes.filtered_by_selected_and_visible_3d_edges()
@@ -478,8 +477,7 @@ class UNIV_OT_Cut_VIEW3D(utypes.RayCastAndPick):
 
     def execute(self, context) -> set[str]:
         umeshes = UMeshes.calc_with_no_uv(report=self.report, verify_uv=False)
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
 
         selected, visible = umeshes.filtered_by_selected_and_visible_uv_edges()
         umeshes = selected if selected else visible
@@ -730,8 +728,7 @@ class UNIV_OT_SeamBorder_VIEW3D(Operator):
         umeshes = UMeshes(report=self.report)
 
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         for umesh in umeshes:
             if self.selected:
@@ -843,8 +840,7 @@ class UNIV_OT_SeamBorderSimple_VIEW3D(Operator):
         umeshes = UMeshes()
 
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
 
         for umesh in umeshes:
             has_update = False

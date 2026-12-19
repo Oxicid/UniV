@@ -31,6 +31,14 @@ inline float isclose(float a, float b, float abs_tol)
 {
   return fabs(b - a) <= abs_tol;
 }
+inline bool vec_isclose(float2 a, float2 b, float abs_tol = 0.00001f)
+{
+  return math::is_equal(a, b, abs_tol);
+}
+inline bool vec_isclose(float3 a, float3 b, float abs_tol = 0.00001f)
+{
+  return math::is_equal(a, b, abs_tol);
+}
 
 inline bool vec_isclose_to_zero(float2 delta, float abs_tol = 0.00001f)
 {

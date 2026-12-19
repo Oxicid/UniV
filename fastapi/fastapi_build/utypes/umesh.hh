@@ -542,7 +542,7 @@ inline bool is_vert_selected(BMLoop *crn, UMesh *umesh [[maybe_unused]])
     }
     case (SelectType::ValidSync):
     case (SelectType::NonSync): {
-      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV_EDGE));
+      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV));
     };
     case (SelectType::InvalidSync): {
       if constexpr (VT == VisibleType::FullSelected) {
@@ -598,7 +598,7 @@ inline bool is_vert_selected_simple(BMLoop *crn, UMesh *umesh [[maybe_unused]])
     }
     case (SelectType::ValidSync):
     case (SelectType::NonSync): {
-      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV_EDGE));
+      return (BM_elem_flag_test(crn, BM_ELEM_SELECT_UV));
     };
     case (SelectType::InvalidSync): {
       return (BM_elem_flag_test(crn->v, BM_ELEM_SELECT));

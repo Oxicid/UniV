@@ -867,7 +867,8 @@ class UNIV_OT_SelectLinked_VIEW3D(Operator):
     def deselect(self):
         # TODO: Add support wire edge
         umeshes = UMeshes.calc_with_no_uv_and_no_faces(verify_uv=False)
-        umeshes.set_sync(True)
+        umeshes.sync_invalidate_for_3d()
+
         umeshes.filter_by_partial_selected_uv_faces()
         umeshes.update_tag = False
 
@@ -1382,8 +1383,7 @@ class UNIV_OT_Select_Grow_VIEW3D(UNIV_OT_Select_Grow_Base):
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv_and_no_faces(verify_uv=False)
 
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         if self.grow:
             return self.grow_select(umeshes)
         else:
@@ -1985,8 +1985,7 @@ class UNIV_OT_Select_Edge_Grow_VIEW3D(UNIV_OT_Select_Edge_Grow_Base):
         if umeshes.elem_mode == "FACE":
             return bpy.ops.mesh.univ_select_grow(grow=self.grow, clamp_on_seam=not self.ignore_seams)  # noqa
 
-        umeshes.set_sync()
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
 
         umeshes.update_tag = False
         self.edge_grow_or_shrink(umeshes, self.grow)
@@ -1998,8 +1997,7 @@ class UNIV_OT_Select_Edge_Grow_VIEW3D(UNIV_OT_Select_Edge_Grow_Base):
 
     def edge_grow_or_shrink(self, umeshes: UMeshes, grow: bool):
 
-        umeshes.set_sync(True)
-        umeshes.sync_invalidate()
+        umeshes.sync_invalidate_for_3d()
         umeshes.update_tag = False
         max_angle = math.nextafter(self.max_angle, float("inf"))
 
@@ -2214,8 +2212,7 @@ class UNIV_OT_SelectTexelDensity_VIEW3D(Operator):
         need_sync_validation_check = False
 
         if not self.bl_idname.startswith("UV"):
-            umeshes.set_sync()
-            umeshes.sync_invalidate()
+            umeshes.sync_invalidate_for_3d()
             umeshes.elem_mode = "FACE"
         else:
             if umeshes.sync:
@@ -2873,7 +2870,7 @@ class UNIV_OT_SelectByVertexCount_VIEW3D(UNIV_OT_SelectByVertexCount_Base):
 
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv_and_no_faces(verify_uv=False)
-        umeshes.set_sync()
+        umeshes.sync_invalidate_for_3d()
         for umesh in umeshes:
             umesh.sync_valid = False
 
@@ -3352,12 +3349,7 @@ class UNIV_OT_LocalInvertSelection_VIEW3D(Operator):
 
     def execute(self, context):
         umeshes = UMeshes.calc_with_no_uv_and_no_faces(report=self.report, verify_uv=False)
-        umeshes.sync_invalidate()
-        umeshes.set_sync(True)  # TODO: Add to set_sync refreshing elem mode from 3D.
-        elem_mode = utils.get_select_mode_mesh()
-        umeshes._elem_mode = elem_mode
-        for umesh in umeshes:
-            umesh.elem_mode = elem_mode
+        umeshes.sync_invalidate_for_3d()
 
         umeshes.filter_by_selected_uv_by_context()
 

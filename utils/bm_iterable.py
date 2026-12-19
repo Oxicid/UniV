@@ -3,7 +3,7 @@
 
 
 import typing
-
+import bmesh
 from bmesh.types import BMesh, BMFace, BMEdge, BMVert, BMLoop
 
 from .. import utypes
@@ -12,7 +12,7 @@ USE_GENERIC_UV_SYNC = hasattr(BMesh, "uv_select_sync_valid")
 
 if USE_GENERIC_UV_SYNC:
 
-    def calc_selected_uv_faces(umesh: "utypes.UMesh") -> list[BMFace] | typing.Sequence[BMFace]:
+    def calc_selected_uv_faces(umesh: "utypes.UMesh") -> list[BMFace] | bmesh.types.BMFaceSeq:
         if umesh.is_full_face_deselected:
             return []
 
@@ -31,7 +31,7 @@ if USE_GENERIC_UV_SYNC:
 
 else:
 
-    def calc_selected_uv_faces(umesh: "utypes.UMesh") -> list[BMFace] | typing.Sequence[BMFace]:
+    def calc_selected_uv_faces(umesh: "utypes.UMesh") -> list[BMFace] | bmesh.types.BMFaceSeq:
         if umesh.is_full_face_deselected:
             return []
 
@@ -62,7 +62,7 @@ if USE_GENERIC_UV_SYNC:
 
     def calc_selected_uv_faces_iter(
         umesh: "utypes.UMesh",
-    ) -> "typing.Generator[BMFace] | typing.Sequence":
+    ) -> "typing.Generator[BMFace] | bmesh.types.BMFaceSeq | list":
         if umesh.is_full_face_deselected:
             return []
 
@@ -83,7 +83,7 @@ else:
 
     def calc_selected_uv_faces_iter(
         umesh: "utypes.UMesh",
-    ) -> "typing.Generator[BMFace] | typing.Sequence":
+    ) -> "typing.Generator[BMFace] | tuple | bmesh.types.BMFaceSeq":
         if umesh.is_full_face_deselected:
             return ()
 

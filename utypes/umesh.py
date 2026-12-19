@@ -116,6 +116,8 @@ class UMesh:
     def sync_valid(self, state: bool):
         if hasattr(self.bm, "uv_select_sync_valid"):
             self.bm.uv_select_sync_valid = state
+            if self._c_umesh:
+                self._c_umesh.sync_valid = state
 
     def sync_from_mesh_if_needed(self, sticky=""):
         if USE_GENERIC_UV_SYNC:
@@ -124,6 +126,9 @@ class UMesh:
                     self.bm.uv_select_sync_from_mesh(sticky_select_mode=sticky)  # noqa
                 else:
                     self.bm.uv_select_sync_from_mesh()
+
+                if self._c_umesh:
+                    self._c_umesh.sync_valid = self.sync_valid
 
     def mesh_to_bmesh(self):
         bm = bmesh.from_edit_mesh(self.obj.data)
@@ -812,16 +817,18 @@ class UMeshes:
             bpy.context.view_layer.objects.active = active
         bpy.ops.object.mode_set(mode="EDIT", toggle=False)
 
-    def set_sync(self, state=True):
+    def sync_invalidate_for_3d(self):
         for umesh in self:
-            umesh.sync = state
+            umesh.sync = True
+            umesh._sync_invalidate = True
 
             c_umesh = umesh._c_umesh  # noqa
             if c_umesh is not None:
-                c_umesh.sync = state
+                c_umesh.sync = True
+                c_umesh.sync_valid = False
 
-        self.sync = state
-        self.elem_mode = utils.get_select_mode_mesh() if state else utils.get_select_mode_uv()
+        self.sync = True
+        self.elem_mode = utils.get_select_mode_mesh()
 
     def sync_invalidate(self):
         for umesh in self:
