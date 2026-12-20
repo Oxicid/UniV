@@ -201,11 +201,9 @@ class UNIV_OT_Select_By_Cursor(Operator):
                         umesh.bm.uv_select_sync_to_mesh()
             else:
                 adv_islands = Islands.calc_visible(umesh)
-                adv_islands.calc_tris()
-                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
-                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
+                    if view_box.isect_island(island):
                         if not island.is_full_face_selected():
                             to_select.append(island)
                     else:
@@ -224,7 +222,7 @@ class UNIV_OT_Select_By_Cursor(Operator):
                         umesh.bm.uv_select_sync_to_mesh()
             umesh.update_tag = bool(to_select or to_deselect)
 
-    def additional(self, umeshes: UMeshes, view_box, need_sync_validation_check):
+    def additional(self, umeshes: UMeshes, view_box: utypes.BBox, need_sync_validation_check):
         for umesh in umeshes:
             if umesh.has_full_selected_uv_faces():
                 continue
@@ -246,21 +244,19 @@ class UNIV_OT_Select_By_Cursor(Operator):
                         face_select_set(f, True)
             else:
                 adv_islands = Islands.calc_visible(umesh)
-                adv_islands.calc_tris()
-                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
                     has_update = True
                     if island.is_full_face_selected():
                         continue
-                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
+                    if view_box.isect_island(island):
                         if need_sync_validation_check:
                             umesh.sync_from_mesh_if_needed()
                         island.select = True
 
             umesh.update_tag = has_update
 
-    def deselect(self, umeshes, view_box, need_sync_validation_check):
+    def deselect(self, umeshes, view_box: utypes.BBox, need_sync_validation_check):
         has_update = False
         for umesh in umeshes:
             has_any_select = utils.has_any_vert_select_func(umesh)
@@ -281,14 +277,12 @@ class UNIV_OT_Select_By_Cursor(Operator):
                         face_select_set(f, False)
             else:
                 adv_islands = Islands.calc_visible(umesh)
-                adv_islands.calc_tris()
-                adv_islands.calc_uv_coord_triplet_from_tris()
 
                 for island in adv_islands:
                     if island.is_full_deselected_by_context():
                         continue
 
-                    if view_box.isect_triangles(island.uv_coord_triplet_from_tris):
+                    if view_box.isect_island(island):
                         has_update = True
                         if need_sync_validation_check:
                             umesh.sync_from_mesh_if_needed()

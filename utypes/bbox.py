@@ -466,21 +466,19 @@ class BBox:
         return False
 
     def isect_island(self, island):
-        isl_bbox: BBox = island.bbox
-
-        if not self.isect(isl_bbox):
+        if not self.isect(island.bbox):
             return False
 
-        if self.isect_x(isl_bbox.xmin) and self.isect_x(isl_bbox.xmax):
-            return True
-        if self.isect_y(isl_bbox.ymin) and self.isect_y(isl_bbox.ymax):
+        if self.is_isect_by_inbetween_axis(island.bbox):
             return True
 
-        if not island.uv_coord_triplet_from_tris:
-            island.calc_tris_simple()
-            island.calc_uv_coord_triplet_from_tris()
+        from .. import utils
+        bvh_tree = utils.BVHTree2D.from_bbox(self)
 
-        return self.isect_triangles(island.uv_coord_triplet_from_tris)
+        if not island.bvh:
+            island.bvh = utils.BVHTree2D.from_adv_island(island)
+
+        return bvh_tree.is_overlap(island.bvh)
 
     def distance(self, pt: Vector | tuple[float, float], aspect_y=1.0, with_center=False) -> float:
         """Return minimal distance to bounds"""
@@ -673,9 +671,13 @@ class BBox:
 
     def is_isect_across(self, other: "BBox") -> bool:
         """
+        Usefully for insect island `dirt` bbox with other island `dirt` bbox (from linked faces).
+
         If `width` is less than `other width` and lies between the x-axes,
         and the endpoints on the y-axis lie outside the other y-axis,
         then this guarantees that the lines and triangles will intersect.
+
+        Allows avoiding calculations BVHTree2D.
         """
         #       -----------
         #       |         |
@@ -703,6 +705,18 @@ class BBox:
             outer_by_y = (other.ymin <= self.ymin) and (self.ymax <= other.ymax)
             if outer_by_y:
                 return True
+        return False
+
+    def is_isect_by_inbetween_axis(self, other: "BBox"):
+        """ Usefully for insect clean bbox (box select. trim, etc.)
+        with `dirt` bbox from lines or tris (from linked lines/tris).
+
+        Allows avoiding calculations BVHTree2D.
+        """
+        if self.isect_x(other.xmin) and self.isect_x(other.xmax):
+            return True
+        if self.isect_y(other.ymin) and self.isect_y(other.ymax):
+            return True
         return False
 
     def isect_rect_y(self, other: "BBox") -> "tuple[float, float] | None":

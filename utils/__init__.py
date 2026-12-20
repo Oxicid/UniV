@@ -21,6 +21,7 @@ from .umath import *
 from . import uv_parametrizer
 from .. import utypes
 
+import mathutils
 from mathutils import Vector, Matrix
 
 resolutions = (
@@ -309,17 +310,11 @@ class ViewBoxSyncBlock:
 
             self.has_blocked = True
             return False
-        if view.isect_x(isl_bbox.xmin) and view.isect_x(isl_bbox.xmax):
-            return True
-        if view.isect_y(isl_bbox.ymin) and view.isect_y(isl_bbox.ymax):
-            return True
 
-        if not island.uv_coord_triplet_from_tris:
-            island.calc_tris_simple()
-            island.calc_uv_coord_triplet_from_tris()
-
-        if view.isect_triangles(island.uv_coord_triplet_from_tris):
+        if view.isect_island(island):
+            island.bvh = None
             return True
+        island.bvh = None
 
         if self._isl_has_inner_elem(island):
             return True
@@ -362,9 +357,7 @@ class ViewBoxSyncBlock:
                 return True
             self.has_blocked = True
             return False
-        elif view.isect_x(seg_bbox.xmin) and view.isect_x(seg_bbox.xmax):
-            return True
-        elif view.isect_y(seg_bbox.ymin) and view.isect_y(seg_bbox.ymax):
+        elif view.is_isect_by_inbetween_axis(seg_bbox):
             return True
 
         if self._segment_has_inner_elem(seg):
@@ -720,6 +713,122 @@ def KDTree_from_coords(coords: typing.Sequence[Vector], dimensions: int=3) -> ma
         kdtree_insert(co, i)
     kdtree.balance()
     return kdtree
+
+
+class BVHTree2D:
+    def __init__(self, tree_flat, tree_extruded, points):
+        self.tree_flat: mathutils.bvhtree.BVHTree = tree_flat
+        self.tree_extruded: mathutils.bvhtree.BVHTree = tree_extruded
+        self.points_for_raycast = points
+
+    @classmethod
+    def from_adv_island(cls, isl):
+        idx = 0
+        idx_ext = 0
+        uv = isl.umesh.uv
+
+        coords: list[Vector] = []
+        coords_ext: list[Vector] = []
+        all_indices: list[list[int]] = []
+        all_indices_ext: list[list[int]] = []
+
+        visited_edges = set()  # For remove duplicates.
+
+        for f in isl.faces:
+            indices = []
+            indices_ext = []
+            for crn in f.loops:
+                uv_co = crn[uv].uv.copy().freeze()
+                co = uv_co.to_3d()
+
+                coords.append(co)
+                indices.append(idx)
+                idx += 1
+
+                uv_co_next = crn.link_loop_next[uv].uv.copy().freeze()
+
+                edge = (uv_co, uv_co_next)
+                if edge not in visited_edges:
+                    # Tris from border.
+                    visited_edges.add(edge)
+                    visited_edges.add((uv_co_next, uv_co))
+
+                    coords_ext.append(co)
+                    indices_ext.append(idx_ext)
+                    idx_ext += 1
+
+                    co_next_a = uv_co_next.to_3d()
+                    co_next_a.z = 1.0
+                    coords_ext.append(co_next_a)
+                    indices_ext.append(idx_ext)
+                    idx_ext += 1
+
+                    co_next_b = uv_co_next.to_3d()
+                    co_next_b.z = -1.0
+                    coords_ext.append(co_next_b)
+                    indices_ext.append(idx_ext)
+                    idx_ext += 1
+
+                all_indices.append(indices)
+                all_indices_ext.append(indices_ext)
+
+        flat = mathutils.bvhtree.BVHTree.FromPolygons(coords, all_indices)
+        extruded = mathutils.bvhtree.BVHTree.FromPolygons(coords_ext, all_indices_ext)
+
+        points = []
+        step = max(len(isl) // 4, 1)
+        for i in range(0, len(isl), step):
+            f = isl[i]
+            co = face_centroid_uv(f, uv).to_3d()
+            co.z = 0.5
+            points.append(co)
+
+        return cls(flat, extruded, points)
+
+    @classmethod
+    def from_bbox(cls, bbox):
+        coords: list[Vector] = []
+        coords_ext: list[Vector] = []
+        for line_a, line_b in pairwise(bbox.draw_data_lines()):
+            line_a = line_a.to_3d()
+            line_b = line_b.to_3d()
+
+            coords.append(line_a)
+            coords_ext.append(line_a)
+
+            co_next_a = line_b.copy()
+            co_next_a.z = 1.0
+            coords_ext.append(co_next_a)
+
+            co_next_b = line_b.copy()
+            co_next_b.z = -1.0
+            coords_ext.append(co_next_b)
+
+        flat = mathutils.bvhtree.BVHTree.FromPolygons(coords, [list(range(4))])
+        extruded = mathutils.bvhtree.BVHTree.FromPolygons(coords_ext, [list(range(12))])
+
+        points = []
+        for v in bbox.draw_data_verts():
+            v = v.to_3d()
+            v.z = 0.5
+            points.append(v)
+
+        center = bbox.center.to_3d()
+        center.z = 0.5
+        points.append(center)
+
+        return cls(flat, extruded, points)
+
+    def is_overlap(self, other_tree: "BVHTree2D"):
+        for co in self.points_for_raycast:
+            if other_tree.tree_flat.ray_cast(co, [0.0, 0.0, -1.0])[0]:
+                return True
+
+        return bool(
+                self.tree_flat.overlap(other_tree.tree_extruded)
+                or
+                self.tree_extruded.overlap(other_tree.tree_flat)
+        )
 
 
 store_for_avoid_gc: list[list[tuple[str, ...] | None]] = []

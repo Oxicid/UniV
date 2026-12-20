@@ -13,7 +13,6 @@ import contextlib
 from collections import defaultdict
 
 from mathutils import Vector, Matrix
-from mathutils.geometry import intersect_tri_tri_2d as isect_tris_2d
 from mathutils.geometry import area_tri
 
 from bmesh.types import BMFace, BMLoop
@@ -339,6 +338,7 @@ class AdvIsland:
         # self.custom_value_2: int | float | Vector = -1
         self.convex_coords = []
         self._bbox: BBox | None = None
+        self.bvh: "utils.BVHTree2D | None" = None
         self.tag = True
         self.select_state = None
         self.area_3d: float = -1.0
@@ -604,7 +604,7 @@ class AdvIsland:
         )
 
     def calc_uv_coord_triplet_from_tris(self):
-        assert self.tris, "Calculate tris"
+        assert self.tris, "Calculate tris, use `calc_tris_simple`"
 
         uv = self.umesh.uv
         self.uv_coord_triplet_from_tris = [(t[0][uv].uv, t[1][uv].uv, t[2][uv].uv) for t in self.tris]
@@ -647,53 +647,18 @@ class AdvIsland:
             ]
 
     def is_overlap(self, other: "AdvIsland"):
-        tris_a = self.uv_coord_triplet_from_tris
-        tris_b = other.uv_coord_triplet_from_tris
-        assert tris_a and tris_b, "Calculate flat coordinates"
-        if not self.bbox.is_isect(other.bbox):  # TODO: Add across isect, for improve performance.
+        if not self.bbox.is_isect(other.bbox):
             return False
 
         if self.bbox.is_isect_across(other.bbox):
             return True
 
-        # Even the smallest island that doesn't intersect with any triangles
-        # based on its bounding box can cause significant performance issues, so cut that case off.
-        if self.bbox.area < other.bbox.area:
-            if not self.bbox.isect_triangles(tris_b):
-                return False
-        else:
-            if not other.bbox.isect_triangles(tris_a):
-                return False
+        if not self.bvh:
+            self.bvh = utils.BVHTree2D.from_adv_island(self)
+        if not other.bvh:
+            other.bvh = utils.BVHTree2D.from_adv_island(other)
 
-        # OverlapProcessing sorts by count, but there may be other use cases
-        #  where an unsorted array of islands might be encountered.
-        if len(tris_b) < len(tris_a):
-            tris_a, tris_b = tris_b, tris_a
-
-        # TODO: Use BVH (custom) instead.
-        assert isinstance(tris_a[0], tuple)
-        step_a = len(tris_a) // 10
-        step_b = len(tris_b) // 10
-
-        # Access by step.
-        if min(step_a, step_b) != 0:
-            for i in range(0, len(tris_a), step_a):
-                a0, a1, a2 = tris_a[i]
-                for b0, b1, b2 in tris_b:
-                    if isect_tris_2d(a0, a1, a2, b0, b1, b2):
-                        return True
-
-            for i in range(0, len(tris_b), step_b):
-                a0, a1, a2 = tris_b[i]
-                for b0, b1, b2 in tris_a:
-                    if isect_tris_2d(a0, a1, a2, b0, b1, b2):
-                        return True
-
-        for a0, a1, a2 in tris_a:
-            for b0, b1, b2 in tris_b:
-                if isect_tris_2d(a0, a1, a2, b0, b1, b2):
-                    return True
-        return False
+        return self.bvh.is_overlap(other.bvh)
 
     def calc_bbox(self) -> BBox:
         from .. import fastapi
@@ -2110,8 +2075,6 @@ class UnionIslands(Islands):
         islands_group = []
         union_islands: "list[AdvIsland | ExactOverlap]" = []
         single_islands = []
-
-        adv_islands.sort(key=lambda isl_: len(isl_.uv_coord_triplet_from_tris))
 
         # Overlap any parts.
         if threshold is None:

@@ -668,7 +668,7 @@ class UNIV_OT_AdjustScale_VIEW3D(UNIV_OT_Normalize_VIEW3D):
 
             adv_islands.calc_tris()
             adv_islands.calc_uv_coord_triplet_from_tris()
-            adv_islands.calc_flat_unique_uv_coords()
+            adv_islands.calc_flat_unique_uv_coords()  # TODO: Remove ???
             adv_islands.calc_flat_3d_coords(scale=umesh.value)
             adv_islands.calc_area_uv()
             adv_islands.calc_area_3d(umesh.value, areas_to_weight=True)  # umesh.value == obj scale
