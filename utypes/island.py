@@ -647,13 +647,50 @@ class AdvIsland:
             ]
 
     def is_overlap(self, other: "AdvIsland"):
-        assert self.uv_coord_triplet_from_tris and other.uv_coord_triplet_from_tris, "Calculate flat coordinates"
-        if not self.bbox.is_isect(other.bbox):
+        tris_a = self.uv_coord_triplet_from_tris
+        tris_b = other.uv_coord_triplet_from_tris
+        assert tris_a and tris_b, "Calculate flat coordinates"
+        if not self.bbox.is_isect(other.bbox):  # TODO: Add across isect, for improve performance.
             return False
 
-        assert isinstance(self.uv_coord_triplet_from_tris[0], tuple)
-        for a0, a1, a2 in self.uv_coord_triplet_from_tris:
-            for b0, b1, b2 in other.uv_coord_triplet_from_tris:
+        if self.bbox.is_isect_across(other.bbox):
+            return True
+
+        # Even the smallest island that doesn't intersect with any triangles
+        # based on its bounding box can cause significant performance issues, so cut that case off.
+        if self.bbox.area < other.bbox.area:
+            if not self.bbox.isect_triangles(tris_b):
+                return False
+        else:
+            if not other.bbox.isect_triangles(tris_a):
+                return False
+
+        # OverlapProcessing sorts by count, but there may be other use cases
+        #  where an unsorted array of islands might be encountered.
+        if len(tris_b) < len(tris_a):
+            tris_a, tris_b = tris_b, tris_a
+
+        # TODO: Use BVH (custom) instead.
+        assert isinstance(tris_a[0], tuple)
+        step_a = len(tris_a) // 10
+        step_b = len(tris_b) // 10
+
+        # Access by step.
+        if min(step_a, step_b) != 0:
+            for i in range(0, len(tris_a), step_a):
+                a0, a1, a2 = tris_a[i]
+                for b0, b1, b2 in tris_b:
+                    if isect_tris_2d(a0, a1, a2, b0, b1, b2):
+                        return True
+
+            for i in range(0, len(tris_b), step_b):
+                a0, a1, a2 = tris_b[i]
+                for b0, b1, b2 in tris_a:
+                    if isect_tris_2d(a0, a1, a2, b0, b1, b2):
+                        return True
+
+        for a0, a1, a2 in tris_a:
+            for b0, b1, b2 in tris_b:
                 if isect_tris_2d(a0, a1, a2, b0, b1, b2):
                     return True
         return False
@@ -2071,8 +2108,10 @@ class UnionIslands(Islands):
         if not adv_islands:
             return []
         islands_group = []
-        union_islands = []
+        union_islands: "list[AdvIsland | ExactOverlap]" = []
         single_islands = []
+
+        adv_islands.sort(key=lambda isl_: len(isl_.uv_coord_triplet_from_tris))
 
         # Overlap any parts.
         if threshold is None:

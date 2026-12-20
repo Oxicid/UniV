@@ -275,10 +275,6 @@ class UNIV_OT_Normalize_VIEW3D(Operator, utils.OverlapHelper):
         layout.prop(self, "use_aspect")
 
     def execute(self, context):
-        return self.execute_ex(context)
-
-    # @utils.profile()
-    def execute_ex(self, context):
         umeshes = UMeshes(report=self.report)
         is_uv_area = context.area.ui_type == "UV"
         if not is_uv_area:

@@ -453,24 +453,16 @@ class BBox:
             return False
         return True
 
-    def isect_triangles(self, tris):
+    def isect_triangles(self, tris: list[tuple[Vector, Vector, Vector]]):
         from mathutils.geometry import intersect_tri_tri_2d
 
         assert tris
         a0, a1, a2, a3, a4, a5 = self.draw_data_tris()
-        if isinstance(tris[0], tuple):
-            for b0, b1, b2 in tris:
-                if intersect_tri_tri_2d(a0, a1, a2, b0, b1, b2):
-                    return True
-                if intersect_tri_tri_2d(a3, a4, a5, b0, b1, b2):
-                    return True
-        else:
-            for i in range(0, len(tris), 3):
-                b0, b1, b2 = tris[i], tris[i + 1], tris[i + 2]
-                if intersect_tri_tri_2d(a0, a1, a2, b0, b1, b2):
-                    return True
-                if intersect_tri_tri_2d(a3, a4, a5, b0, b1, b2):
-                    return True
+        for b0, b1, b2 in tris:
+            if intersect_tri_tri_2d(a0, a1, a2, b0, b1, b2):
+                return True
+            if intersect_tri_tri_2d(a3, a4, a5, b0, b1, b2):
+                return True
         return False
 
     def isect_island(self, island):
@@ -678,6 +670,40 @@ class BBox:
         ymax = self.ymax if (self.ymax < other.ymax) else other.ymax
 
         return xmax >= xmin and ymax >= ymin
+
+    def is_isect_across(self, other: "BBox") -> bool:
+        """
+        If `width` is less than `other width` and lies between the x-axes,
+        and the endpoints on the y-axis lie outside the other y-axis,
+        then this guarantees that the lines and triangles will intersect.
+        """
+        #       -----------
+        #       |         |
+        #       |         |
+        #    -----------------
+        #    |               |   /\
+        #    |               |   ||
+        #    |               |   \/
+        #    -----------------
+        #       |         |
+        #       |         |
+        #       -----------
+        #           <->
+
+        # `self` is inner by `x`, and bidirectional outer by `y`.
+        inbetween_by_x = other.isect_x(self.xmin) and other.isect_x(self.xmax)
+        if inbetween_by_x:
+            outer_by_y = (self.ymin <= other.ymin) and (other.ymax <= self.ymax)
+            if outer_by_y:
+                return True
+
+        # `other` is inner by `x`, and bidirectional outer by `y`.
+        inbetween_by_x = self.isect_x(other.xmin) and self.isect_x(other.xmax)
+        if inbetween_by_x:
+            outer_by_y = (other.ymin <= self.ymin) and (self.ymax <= other.ymax)
+            if outer_by_y:
+                return True
+        return False
 
     def isect_rect_y(self, other: "BBox") -> "tuple[float, float] | None":
         ymin = self.ymin if (self.ymin > other.ymin) else other.ymin
