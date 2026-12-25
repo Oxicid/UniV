@@ -7,10 +7,10 @@
 #include <generator>
 #include <vector>
 
-#include "bm_tag.hh"
-#include "bm_walk.hh"
 #include "bmesh.hh"
 #include "umesh.hh"
+#include "utils/bm_tag.hh"
+#include "utils/bm_walk.hh"
 
 namespace Segments {
 

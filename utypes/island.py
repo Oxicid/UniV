@@ -830,9 +830,9 @@ class AdvIsland:
         self.area_uv = area
         return area
 
-    def calc_sub_islands_all(self) -> "Islands":
+    def calc_sub_islands_all(self, angle: float) -> "Islands":
         self.set_tag()
-        islands = [AdvIsland(i, self.umesh) for i in IslandsBase.calc_all_ex(self.umesh)]
+        islands = [AdvIsland(i, self.umesh) for i in IslandsBase.calc_all_ex(self.umesh, angle)]
         return Islands(islands, self.umesh)
 
     def should_flip_after_unwrap(self) -> bool:
@@ -1294,115 +1294,25 @@ class IslandsBase:
         self.value: float | int | Vector = -1  # value for different purposes
 
     @staticmethod
-    def calc_iter_without_ms_ex(umesh: _umesh.UMesh):
+    def calc_iter_ex(umesh: _umesh.UMesh, with_seams=True):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            import ctypes as ct
+            bm_id = ct.addressof(umesh.c_bm_p.contents)
+            assert ct.addressof(umesh.c_umesh.bm.contents) == bm_id
+            py_faces_offset, incref_face = umesh.c_bm_p.contents.pdata.ensure_py_faces_and_get_offset(umesh)
+            if py_faces_offset >= 0:
+                islands = fastapi.FastAPI.lib.IslandBase_calc_iter_ex(byref(umesh.c_umesh), with_seams, False, py_faces_offset)
+                yield from islands
+                _incref = incref_face.index
+                assert bm_id == ct.addressof(umesh.c_bm_p.contents)
+                return
+
         uv = umesh.uv
         island: list[BMFace] = []
 
-        for face in umesh.bm.faces:
-            if not face.tag:  # Skip unselected and appended faces
-                continue
-            face.tag = False  # Tag first element in island (don't add again)
-
-            parts_of_island = [face]  # Container collector of island elements
-            temp = []  # Container for get elements from loop from parts_of_island
-
-            while parts_of_island:  # Blank list == all faces of the island taken
-                for f in parts_of_island:
-                    for l in f.loops:  # Running through all the neighboring faces
-                        shared_crn = l.link_loop_radial_prev
-                        ff = shared_crn.face
-                        if not ff.tag:
-                            continue
-                        if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            and l.link_loop_next[uv].uv == shared_crn[uv].uv
-                        ):
-                            temp.append(ff)
-                            ff.tag = False
-
-                island.extend(parts_of_island)
-                parts_of_island = temp
-                temp = []
-
-            yield island
-            island = []
-
-    @staticmethod
-    def calc_iter_non_manifold_ex(umesh: _umesh.UMesh):
-        uv = umesh.uv
-        island: list[BMFace] = []
-
-        for face in umesh.bm.faces:
-            if not face.tag:  # Skip unselected and appended faces
-                continue
-            face.tag = False  # Tag first element in island (don't add again)
-
-            parts_of_island = [face]  # Container collector of island elements
-            temp = []  # Container for get elements from loop from parts_of_island
-
-            while parts_of_island:  # Blank list == all faces of the island taken
-                for f in parts_of_island:
-                    for l in f.loops:  # Running through all the neighboring faces
-                        shared_crn = l.link_loop_radial_prev
-                        ff = shared_crn.face
-                        if not ff.tag:
-                            continue
-                        if l.edge.seam:  # Skip if seam
-                            continue
-                        if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            or l.link_loop_next[uv].uv == shared_crn[uv].uv
-                        ):
-                            temp.append(ff)
-                            ff.tag = False
-
-                island.extend(parts_of_island)
-                parts_of_island = temp
-                temp = []
-
-            yield island
-            island = []
-
-    @staticmethod
-    def calc_iter_non_manifold_without_ms_ex(umesh: _umesh.UMesh):
-        uv = umesh.uv
-        island: list[BMFace] = []
-
-        for face in umesh.bm.faces:
-            if not face.tag:  # Skip unselected and appended faces
-                continue
-            face.tag = False  # Tag first element in island (don't add again)
-
-            parts_of_island = [face]  # Container collector of island elements
-            temp = []  # Container for get elements from loop from parts_of_island
-
-            while parts_of_island:  # Blank list == all faces of the island taken
-                for f in parts_of_island:
-                    for l in f.loops:  # Running through all the neighboring faces
-                        shared_crn = l.link_loop_radial_prev
-                        ff = shared_crn.face
-                        if not ff.tag:
-                            continue
-                        if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            or l.link_loop_next[uv].uv == shared_crn[uv].uv
-                        ):
-                            temp.append(ff)
-                            ff.tag = False
-
-                island.extend(parts_of_island)
-                parts_of_island = temp
-                temp = []
-
-            yield island
-            island = []
-
-    @staticmethod
-    def calc_iter_ex(umesh: _umesh.UMesh):
-        uv = umesh.uv
-        island: list[BMFace] = []
-
-        for face in umesh.bm.faces:
+        for face in umesh.bm.faces:  # noqa # Missing return.
             if not face.tag:
                 continue
             face.tag = False
@@ -1412,16 +1322,65 @@ class IslandsBase:
 
             while parts_of_island:
                 for f in parts_of_island:
-                    for l in f.loops:
-                        shared_crn = l.link_loop_radial_prev
+                    for crn in f.loops:
+                        shared_crn = crn.link_loop_radial_prev
+                        ff = shared_crn.face
+                        if ff.tag:
+                            if crn.edge.seam and with_seams:  # Skip if seam
+                                continue
+                            if (
+                                crn[uv].uv == shared_crn.link_loop_next[uv].uv
+                                and crn.link_loop_next[uv].uv == shared_crn[uv].uv
+                            ):
+                                temp.append(ff)
+                                ff.tag = False
+
+                island.extend(parts_of_island)
+                parts_of_island = temp
+                temp = []
+
+            yield island
+            island = []
+
+    @staticmethod
+    def calc_iter_non_manifold_ex(umesh: _umesh.UMesh, with_seams: bool = True):
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            import ctypes as ct
+            bm_id = ct.addressof(umesh.c_bm_p.contents)
+            assert ct.addressof(umesh.c_umesh.bm.contents) == bm_id
+            py_faces_offset, incref_face = umesh.c_bm_p.contents.pdata.ensure_py_faces_and_get_offset(umesh)
+            if py_faces_offset >= 0:
+                islands = fastapi.FastAPI.lib.IslandBase_calc_iter_ex(byref(umesh.c_umesh), with_seams, True, py_faces_offset)
+                yield from islands
+                _incref = incref_face.index
+                assert bm_id == ct.addressof(umesh.c_bm_p.contents)
+                return
+
+        uv = umesh.uv
+        island: list[BMFace] = []
+
+        for face in umesh.bm.faces:
+            if not face.tag:  # Skip unselected and appended faces
+                continue
+            face.tag = False  # Tag first element in island (don't add again)
+
+            parts_of_island = [face]  # Container collector of island elements
+            temp = []  # Container for get elements from loop from parts_of_island
+
+            while parts_of_island:  # Blank list == all faces of the island taken
+                for f in parts_of_island:
+                    for crn in f.loops:  # Running through all the neighboring faces
+                        shared_crn = crn.link_loop_radial_prev
                         ff = shared_crn.face
                         if not ff.tag:
                             continue
-                        if l.edge.seam:  # Skip if seam
+                        if with_seams and crn.edge.seam:  # Skip if seam
                             continue
                         if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            and l.link_loop_next[uv].uv == shared_crn[uv].uv
+                            crn[uv].uv == shared_crn.link_loop_next[uv].uv
+                            or crn.link_loop_next[uv].uv == shared_crn[uv].uv
                         ):
                             temp.append(ff)
                             ff.tag = False
@@ -1467,7 +1426,7 @@ class IslandsBase:
             island = []
 
     @staticmethod
-    def calc_material_iter_ex(umesh: _umesh.UMesh):
+    def calc_all_ex(umesh: _umesh.UMesh, angle: float):
         uv = umesh.uv
         island: list[BMFace] = []
 
@@ -1484,61 +1443,19 @@ class IslandsBase:
                     for l in f.loops:
                         shared_crn = l.link_loop_radial_prev
                         ff = shared_crn.face
-                        if not ff.tag:
-                            continue
-                        if l.edge.seam:  # Skip if seam
-                            continue
-                        if ff.material_index != f.material_index:  # Skip if other material
-                            continue
-                        if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            and l.link_loop_next[uv].uv == shared_crn[uv].uv
-                        ):
-                            temp.append(ff)
-                            ff.tag = False
-
-                island.extend(parts_of_island)
-                parts_of_island = temp
-                temp = []
-
-            yield island
-            island = []
-
-    @staticmethod
-    def calc_all_ex(umesh: _umesh.UMesh):
-        uv = umesh.uv
-        angle = umesh.value
-        island: list[BMFace] = []
-
-        for face in umesh.bm.faces:
-            if not face.tag:
-                continue
-            face.tag = False
-
-            parts_of_island = [face]
-            temp = []
-
-            while parts_of_island:
-                for f in parts_of_island:
-                    for l in f.loops:
-                        shared_crn = l.link_loop_radial_prev
-                        ff = shared_crn.face
-                        if not ff.tag:
-                            continue
-                        if not l.edge.smooth:  # Skip by sharp
-                            continue
-                        if l.edge.calc_face_angle() >= angle:  # Skip by angle
-                            continue
-                        if l.edge.seam:  # Skip if seam
-                            continue
-                        if ff.material_index != f.material_index:  # Skip if other material
-                            continue
-                        if (
-                            l[uv].uv == shared_crn.link_loop_next[uv].uv
-                            and l.link_loop_next[uv].uv == shared_crn[uv].uv
-                        ):
-                            temp.append(ff)
-                            ff.tag = False
+                        if ff.tag and l.edge.smooth:
+                            if l.edge.calc_face_angle() >= angle:  # Skip by angle
+                                continue
+                            if l.edge.seam:  # Skip if seam
+                                continue
+                            if ff.material_index != f.material_index:  # Skip if other material
+                                continue
+                            if (
+                                l[uv].uv == shared_crn.link_loop_next[uv].uv
+                                and l.link_loop_next[uv].uv == shared_crn[uv].uv
+                            ):
+                                temp.append(ff)
+                                ff.tag = False
 
                 island.extend(parts_of_island)
                 parts_of_island = temp
@@ -1557,17 +1474,15 @@ class IslandsBase:
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
             return cls()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         umesh.tag_non_selected_faces()
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         return cls(islands, umesh)
 
     @classmethod
     def calc_visible(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         return cls(islands, umesh)
 
     @classmethod
@@ -1576,8 +1491,7 @@ class IslandsBase:
             return cls()
         umesh.tag_by_selected_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         return cls(islands, umesh)
 
     @classmethod
@@ -1590,9 +1504,8 @@ class IslandsBase:
 
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
-        for faces in calc_iter_ex(umesh):
+        for faces in cls.calc_iter_ex(umesh, with_seams):
             isl = AdvIsland(faces, umesh)
             if isl.is_partial_face_selected():
                 islands.append(isl)
@@ -1619,9 +1532,8 @@ class IslandsBase:
 
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
-        for faces in calc_iter_ex(umesh):
+        for faces in cls.calc_iter_ex(umesh, with_seams):
             isl = AdvIsland(faces, umesh)
             if isl.is_partial_selected_by_contex():
                 islands.append(isl)
@@ -1634,12 +1546,11 @@ class IslandsBase:
             return cls()
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        if umesh.sync and umesh.is_full_face_deselected:
-            islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        if umesh.sync and umesh.is_full_face_selected:
+            islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         else:
             islands = []
-            for faces in calc_iter_ex(umesh):
+            for faces in cls.calc_iter_ex(umesh, with_seams):
                 isl = AdvIsland(faces, umesh)
                 if not isl.is_full_face_deselected():
                     islands.append(isl)
@@ -1665,12 +1576,11 @@ class IslandsBase:
 
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
-            islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+            islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         else:
             islands = []
-            for faces in calc_iter_ex(umesh):
+            for faces in cls.calc_iter_ex(umesh, with_seams):
                 isl = AdvIsland(faces, umesh)
                 if not isl.is_full_deselected_by_context():
                     islands.append(isl)
@@ -1695,16 +1605,11 @@ class IslandsBase:
 
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = (
-            cls.calc_iter_non_manifold_ex
-            if with_seams
-            else cls.calc_iter_non_manifold_without_ms_ex
-        )
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
-            islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+            islands = [AdvIsland(i, umesh) for i in cls.calc_iter_non_manifold_ex(umesh, with_seams)]
         else:
             islands = []
-            for faces in calc_iter_ex(umesh):
+            for faces in cls.calc_iter_non_manifold_ex(umesh, with_seams):
                 isl = AdvIsland(faces, umesh)
                 if not isl.is_full_vert_deselected():
                     islands.append(isl)
@@ -1728,16 +1633,11 @@ class IslandsBase:
                 return cls()
 
         umesh.tag_by_visible_faces()
-        calc_iter_ex = (
-            cls.calc_iter_non_manifold_ex
-            if with_seams
-            else cls.calc_iter_non_manifold_without_ms_ex
-        )
         if umesh.is_full_face_selected_for_avoid_force_explicit_check:
-            islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+            islands = [AdvIsland(i, umesh) for i in cls.calc_iter_non_manifold_ex(umesh, with_seams)]
         else:
             islands = []
-            for faces in calc_iter_ex(umesh):
+            for faces in cls.calc_iter_non_manifold_ex(umesh, with_seams):
                 isl = AdvIsland(faces, umesh)
                 if not isl.is_full_edge_deselected():
                     islands.append(isl)
@@ -1774,12 +1674,7 @@ class IslandsBase:
     def calc_visible_non_manifold(cls, umesh: _umesh.UMesh, with_seams: bool = True):
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = (
-            cls.calc_iter_non_manifold_ex
-            if with_seams
-            else cls.calc_iter_non_manifold_without_ms_ex
-        )
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in cls.calc_iter_non_manifold_ex(umesh, with_seams)]
         return cls(islands, umesh)
 
     @classmethod
@@ -1793,9 +1688,8 @@ class IslandsBase:
 
         umesh.tag_by_visible_faces()
 
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
-        for faces in calc_iter_ex(umesh):
+        for faces in cls.calc_iter_ex(umesh, with_seams):
             isl = AdvIsland(faces, umesh)
             if not isl.is_full_face_selected():
                 islands.append(isl)
@@ -1805,9 +1699,8 @@ class IslandsBase:
     @classmethod
     def calc_non_selected_extended(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         umesh.tag_by_visible_faces()
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
         islands = []
-        for faces in calc_iter_ex(umesh):
+        for faces in cls.calc_iter_ex(umesh, with_seams):
             isl = AdvIsland(faces, umesh)
             if isl.is_full_face_deselected():
                 islands.append(isl)
@@ -1825,9 +1718,7 @@ class IslandsBase:
     @classmethod
     def calc_with_hidden(cls, umesh: _umesh.UMesh, *, with_seams: bool = True):
         umesh.tag_all_faces(state=True)
-
-        calc_iter_ex = cls.calc_iter_ex if with_seams else cls.calc_iter_without_ms_ex
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in cls.calc_iter_ex(umesh, with_seams)]
         return cls(islands, umesh)
 
 

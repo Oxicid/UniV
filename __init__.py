@@ -430,9 +430,9 @@ def register():
                 fastapi.clib.FastAPI.load()
             except:  # noqa
                 pass
-                # if univ_pro:
-                #     print('UniV: Cannot load fastapi.')
-                #     traceback.print_exc()
+                if univ_pro_exist:
+                    print('UniV: Cannot load fastapi.')
+                    traceback.print_exc()
 
     try:
         keymaps.UKeymap.add_keymaps()

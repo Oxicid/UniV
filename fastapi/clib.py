@@ -30,20 +30,30 @@ class FastAPI:
         bversion = c_int.in_dll(cls.lib, 'bversion')
         bversion.value = cls.version_to_int()
         cls.failed_version = -1
+        error_msg = ("UniV: The FastAPI load was interrupted due to changes in Python's structure. \n "
+                     "Download the latest version to ensure that this issue has been resolved. \n "
+                     "Otherwise, submit a bug report specifying your OS and Blender version.")
 
-        if not cls.init_offsets():
+        try:
+            if not cls.init_offsets():
+                cls.close()
+                print(error_msg)
+                return
+
+            cls.init_py_api()
+            cls.init_linear_solver()
+            cls.init_extract_data()
+            cls.init_c_umesh()
+            cls.init_c_island()
+            cls.init_c_utils()
+            cls.init_c_ray()
+        except: # noqa
+            import traceback
+            traceback.print_exc()
+
             cls.close()
-            print("UniV: The FastAPI load was interrupted due to changes in Python's structure. \n"
-                  "Download the latest version to ensure that this issue has been resolved. \n"
-                  "Otherwise, submit a bug report specifying your OS and Blender version."
-                  )
+            print(error_msg)
             return
-
-        cls.init_linear_solver()
-        cls.init_extract_data()
-        cls.init_c_umesh()
-        cls.init_c_island()
-        cls.init_c_ray()
 
     @classmethod
     def close(cls):
@@ -95,7 +105,8 @@ class FastAPI:
         import shutil
         import tempfile
         import traceback
-        from ctypes import CDLL
+        # from ctypes import CDLL
+        from ctypes import PyDLL as CDLL  # noqa
         from pathlib import Path
 
         lib_prefix = ""
@@ -259,7 +270,103 @@ class FastAPI:
         if not cls.lib.PyMathutils_Vector_test(tmp_vec):
             return False
 
+        import bmesh
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(co) for co in [(1,1,1), (2,2,2), (3,3,3)]])
+
+        f = next(iter(bm.faces))
+        c_PyBM_Face = btypes.PyObject_HEAD.from_address(id(f))
+        c_PyBM_Face_type_address = ctypes.c_void_p.in_dll(cls.lib, "c_PyBM_Face_type_address")
+        c_PyBM_Face_type_address.value = c_PyBM_Face.ob_type
+
+        e = f.edges[0]
+        c_PyBM_Edge = btypes.PyObject_HEAD.from_address(id(e))
+        c_PyBM_Edge_type_address = ctypes.c_void_p.in_dll(cls.lib, "c_PyBM_Edge_type_address")
+        c_PyBM_Edge_type_address.value = c_PyBM_Edge.ob_type
+
+        v = f.verts[0]
+        c_BMVert = btypes.PyObject_HEAD.from_address(id(v))
+        c_BMVert_type_address = ctypes.c_void_p.in_dll(cls.lib, "c_PyBM_Vert_type_address")
+        c_BMVert_type_address.value = c_BMVert.ob_type
+
+        crn = f.loops[0]
+        c_PyBM_BMLoop = btypes.PyObject_HEAD.from_address(id(crn))
+        c_PyBM_BMLoop_type_address = ctypes.c_void_p.in_dll(cls.lib, "c_PyBM_BMLoop_type_address")
+        c_PyBM_BMLoop_type_address.value = c_PyBM_BMLoop.ob_type
+
+        bm.free()
+
         return True
+
+    @classmethod
+    def init_py_api(cls):
+        from ctypes import pythonapi as pyapi
+        from ctypes import cast
+
+        class PyAPI(ctypes.Structure):
+            _fields_ = (
+                ("IncRef", c_void_p),
+                ("DecRef", c_void_p),
+
+                ("List_New", c_void_p),
+                ("List_SetItem", c_void_p),
+
+                ("Tuple_New", c_void_p),
+                ("Tuple_SetItem", c_void_p),
+
+                ("PyObject_New", c_void_p),
+                        )
+
+        u_pyapi = PyAPI.in_dll(cls.lib, 'pyapi')
+
+        u_pyapi.IncRef = cast(pyapi.Py_IncRef, c_void_p).value
+        u_pyapi.DecRef = cast(pyapi.Py_DecRef, c_void_p).value
+
+        u_pyapi.List_New = cast(pyapi.PyList_New, c_void_p).value
+        u_pyapi.List_SetItem = cast(pyapi.PyList_SetItem, c_void_p).value
+
+        u_pyapi.Tuple_New = cast(pyapi.PyTuple_New, c_void_p).value
+        u_pyapi.Tuple_SetItem = cast(pyapi.PyTuple_SetItem, c_void_p).value
+
+        u_pyapi.PyObject_New = cast(getattr(pyapi, "_PyObject_New"), c_void_p).value
+
+        cls.lib.PyApi_test.argtypes = ()
+        cls.lib.PyApi_test.restype = py_object
+
+        assert isinstance(cls.lib.PyApi_test(), list)
+        assert len(cls.lib.PyApi_test()) == 3
+        assert all(isinstance(l, list) for l in cls.lib.PyApi_test())
+        assert all(len(l) == 0 for l in cls.lib.PyApi_test())
+
+
+        import bmesh
+        from .. import utypes
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(co) for co in [(1,1,1), (2,2,2), (3,3,3)]])
+        bm.faces.new([bm.verts.new(co) for co in [(4,4,4), (5,5,5), (6,6,6)]])
+        umesh = utypes.UMesh(bm, None, False, False)
+
+        py_faces_offset, ff = umesh.c_bm_p.contents.pdata.ensure_py_faces_and_get_offset(umesh)
+        assert py_faces_offset >= 0
+        for i, f in enumerate(umesh.bm.faces, start=200):
+            f.index = i
+
+        cls.lib.PyApi_bmesh_elem_test.argtypes = (POINTER(btypes.c_UMesh), c_int)
+        cls.lib.PyApi_bmesh_elem_test.restype = py_object
+
+
+        faces: list[bmesh.types.BMFace] = cls.lib.PyApi_bmesh_elem_test(byref(umesh.c_umesh), py_faces_offset)
+        assert isinstance(faces, list)
+        assert len(faces) == 2
+        assert all(isinstance(f, bmesh.types.BMFace) for f in faces)
+        assert set(f.index for f in faces) == {200, 201}
+
+        umesh.ensure()
+        assert faces[0].is_valid
+        _incref = ff.index
+        # assert umesh.bm.faces[1] is faces[1]
+
+
 
     @classmethod
     def init_linear_solver(cls):
@@ -476,6 +583,22 @@ class FastAPI:
         lib.PyAdvIsland_uv_coord_triplet_from_tris_to_numpy.argtypes = (py_object, POINTER(c_float))
         lib.PyAdvIsland_uv_coord_triplet_from_tris_to_numpy.restype = None
 
+        lib.IslandBase_calc_iter_ex.argtypes = (POINTER(btypes.c_UMesh), c_bool, c_bool, c_int)
+        lib.IslandBase_calc_iter_ex.restype = py_object
+
+    @classmethod
+    def init_c_utils(cls):
+        lib = cls.lib
+
+        c_py_islands_methods = [
+            "PyUtils_get_filtered_selected_uv_faces", "PyUtils_get_filtered_visible_uv_faces", "PyUtils_get_filtered_unselected_uv_faces",
+            "PyUtils_get_filtered_selected_uv_vert", "PyUtils_get_filtered_selected_uv_edge", "PyUtils_get_filtered_visible_uv_corners",
+        ]
+        for c_method in c_py_islands_methods:
+            c_umesh_method = getattr(lib, c_method)
+            c_umesh_method.argtypes = (POINTER(btypes.c_UMesh), c_int)
+            c_umesh_method.restype = py_object
+
 
     @classmethod
     def init_c_ray(cls):
@@ -575,12 +698,12 @@ class ExtractData:
 
     @staticmethod
     def extract_seams_data(umesh: "utypes.UMesh"):
-        c_umesh: btypes.c_UMesh = umesh.c_umesh
-        total_corners = c_umesh.bm.contents.totloop
+        total_corners = umesh.c_bm_p.contents.totloop
 
         max_data_shape = (total_corners * 2, 2)
         r_array = np.empty(max_data_shape, np.float32)
 
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
         tot_coords = FastAPI.lib.UniV_extract_data_seams2d(
             byref(c_umesh), r_array.ctypes.data_as(POINTER(c_float))
         )

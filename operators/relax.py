@@ -134,7 +134,7 @@ class UNIV_OT_Relax(unwrap.UNIV_OT_Unwrap):
 
         for umesh in umeshes:
             if umeshes.elem_mode == "VERT":
-                selected_elem = utils.calc_selected_verts(umesh)
+                selected_elem = utils.calc_selected_3d_verts(umesh)
             else:
                 selected_elem = utils.calc_selected_3d_edges(umesh)
 

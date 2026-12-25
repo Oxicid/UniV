@@ -26,6 +26,7 @@ endif()
 add_library(univ_fastapi SHARED
 	${CMAKE_SOURCE_DIR}/uversion/uversion.cc
 	
+	${CMAKE_SOURCE_DIR}/upython.cc
 	${CMAKE_SOURCE_DIR}/utypes/umesh.cc
 	${CMAKE_SOURCE_DIR}/utypes/bbox.cc
 	${CMAKE_SOURCE_DIR}/utypes/island.cc
@@ -36,6 +37,7 @@ add_library(univ_fastapi SHARED
 	${CMAKE_SOURCE_DIR}/utils/bm_walk.cc
 	${CMAKE_SOURCE_DIR}/utils/umath.cc
 	${CMAKE_SOURCE_DIR}/utils/bm_tag.cc
+	${CMAKE_SOURCE_DIR}/utils/bm_iterable.cc
 
 
 	
@@ -113,6 +115,7 @@ add_library(univ_fastapi SHARED
 
 	${BLENLIB}/intern/time.cc
 	${BLENLIB}/intern/threads.cc
+	${BLENLIB}/intern/lazy_threading.cc
 	${BLENLIB}/intern/task_pool.cc
 	${BLENLIB}/intern/task_range.cc
 	${BLENLIB}/intern/task_scheduler.cc
@@ -141,11 +144,12 @@ endif()
 target_include_directories(univ_fastapi PRIVATE
 	${BMESH_DIR}
 	${INCLUDE_DIRS}
+	${CMAKE_SOURCE_DIR}
 	${CMAKE_SOURCE_DIR}/uversion
 	${CMAKE_SOURCE_DIR}/override
 	${CMAKE_SOURCE_DIR}/utypes
 	${CMAKE_SOURCE_DIR}/mesh_extract
-	${CMAKE_SOURCE_DIR}/utils
+	# ${CMAKE_SOURCE_DIR}/utils
 	
 	# Min solver requirements
 	${LIB_BY_OS_FOLDER}/eigen/include/eigen3

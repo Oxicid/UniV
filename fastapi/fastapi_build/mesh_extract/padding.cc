@@ -11,7 +11,7 @@
 #include "BLI_math_vector.hh"
 #include "bbox.hh"
 #include "segment.hh"
-#include "umath.hh"
+#include "utils/umath.hh"
 
 #include <assert.h>
 #include <generator>

@@ -445,7 +445,7 @@ class UMesh:
     def set_tag_by_visible_corners(self):
         from .. import fastapi
         if fastapi.FastAPI.lib:
-            fastapi.FastAPI.lib.set_tag_by_visible_corners(byref(self.c_umesh))
+            fastapi.FastAPI.lib.UMesh_set_tag_by_visible_corners(byref(self.c_umesh))
             return
 
         corners = (_crn for f in self.bm.faces for _crn in f.loops)

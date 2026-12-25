@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "umesh.hh"
+#include "utils/bm_tag.hh"
 #include <iostream>
 
 using namespace blender;

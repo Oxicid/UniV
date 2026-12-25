@@ -7,57 +7,14 @@
 #include "BLI_math_geom.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_span.hh"
-#include "umath.hh"
-
+#include "upython.hh"
+#include "utils/bm_tag.hh"
+#include "utils/umath.hh"
 #include <iostream>
+
 // #include <print>
 
 using namespace blender;
-
-template<typename T> inline T *get_elem_from_py_elem(void *py_elem)
-{
-  return *reinterpret_cast<T **>(reinterpret_cast<char *>(py_elem) + Py_BM_elem_offset);
-}
-
-inline int64_t UPY_get_size(void *py_var_ob)
-{
-  return *reinterpret_cast<int64_t *>(reinterpret_cast<char *>(py_var_ob) +
-                                      PyObject_VAR_HEAD_ob_size_offset);
-}
-
-inline void *UPy_get_type_address(void *py_obj)
-{
-  return *reinterpret_cast<void **>(reinterpret_cast<char *>(py_obj) + PyObject_ob_type_offset);
-}
-
-inline MutableSpan<void *> MutableSpan_from_PyList(void *py_list)
-{
-  assert(UPy_get_type_address(py_list) == PyList_type_address);
-
-  void **ob_item = *reinterpret_cast<void ***>(reinterpret_cast<char *>(py_list) +
-                                               PyList_ob_item_offset);
-
-  return MutableSpan(ob_item, UPY_get_size(py_list));
-}
-
-template<typename CoordT> inline CoordT *MU_Vector_from_py(void *py_mu_vector)
-{
-  assert(UPy_get_type_address(py_mu_vector) == c_PyMU_Vector_type_address);
-  int dimention = *reinterpret_cast<int *>(reinterpret_cast<char *>(py_mu_vector) +
-                                           c_PyMU_Vector_size_offset);
-  assert(dimention == CoordT::type_length);
-  return *reinterpret_cast<CoordT **>(reinterpret_cast<char *>(py_mu_vector) +
-                                      c_PyMU_Vector_data_offset);
-}
-
-inline MutableSpan<void *> MutableSpan_from_PyTuple(void *py_tuple)
-{
-  assert(UPy_get_type_address(py_tuple) == PyTuple_type_address);
-
-  void **ob_item = reinterpret_cast<void **>(reinterpret_cast<char *>(py_tuple) +
-                                             PyTuple_ob_item_offset);
-  return MutableSpan(ob_item, UPY_get_size(py_tuple));
-}
 
 template<bool select, BMElemMode EM>
 static bool PyAdvIsland_is_full_elem_ex(void *py_faces, UMesh *umesh)
@@ -253,6 +210,69 @@ bool PyAdvIsland_rotate_ex(
 
   return true;
 }
+
+template<bool with_seams, bool single_connect>
+auto IslandBase::calc_iter_ex(UMesh *umesh) -> std::generator<Vector<BMFace *>>
+{
+  int uv = umesh->uv;
+  Vector<BMFace *> island;
+
+  UMESH_FACES_ITER(f, umesh)
+  {
+    /* Skip unselected and appended faces. */
+    if (!BM_elem_flag_test(f, BM_ELEM_TAG)) {
+      continue;
+    }
+    /*Tag first element in island (don't add again).*/
+    BM_elem_flag_disable(f, BM_ELEM_TAG);
+
+    /* Container collector of island elements. */
+    Vector<BMFace *> parts_of_island = {f};
+    /* Container for get elements from loop from `parts_of_island` .*/
+    Vector<BMFace *> temp;
+
+    /* Blank list == all faces of the island taken.*/
+    while (parts_of_island.size() != 0) {
+      for (BMFace *f : parts_of_island) {
+        /* Running through all the neighboring faces. */
+        CORNERS_ITER(crn, f)
+        {
+          if constexpr (with_seams == true) {
+            if (BM_elem_flag_test(crn->e, BM_ELEM_SEAM)) {
+              continue;
+            };
+          };
+          BMLoop *shared_crn = crn->radial_prev;
+          BMFace *ff = shared_crn->f;
+
+          if (BM_elem_flag_test(ff, BM_ELEM_TAG)) {
+            bool cmp_a = get_uv_co(crn, uv) == get_uv_co(shared_crn->next, uv);
+            bool cmp_b = get_uv_co(crn->next, uv) == get_uv_co(shared_crn, uv);
+
+            if constexpr (single_connect) {
+              if (cmp_a or cmp_b) [[likely]] {
+                temp.append(ff);
+                BM_elem_flag_disable(ff, BM_ELEM_TAG);
+              }
+            }
+            else {
+              if (cmp_a and cmp_b) [[likely]] {
+                temp.append(ff);
+                BM_elem_flag_disable(ff, BM_ELEM_TAG);
+              }
+            }
+          }
+        }
+      }
+
+      island.extend(parts_of_island);
+      parts_of_island = temp;
+      temp.clear();
+    };
+    co_yield island;
+    island = {};
+  };
+};
 
 extern "C" {
 
@@ -548,48 +568,49 @@ DLL_EXPORT void PyAdvIsland_uv_coord_triplet_from_tris_to_numpy(void *py_tris_uv
   }
 }
 
-/* Test int pointers `[-6, -5, 0, 1, 256, 257]`. */
-DLL_EXPORT bool PySequence_test(void *py_list, void *py_tuple, void *expected_address[6])
+DLL_EXPORT void *IslandBase_calc_iter_ex(UMesh *umesh,
+                                         bool with_seams,
+                                         bool single_connect,
+                                         int py_faces_offset)
 {
-  MutableSpan<void *> list = MutableSpan_from_PyList(py_list);
-  MutableSpan<void *> tuple = MutableSpan_from_PyTuple(py_tuple);
-  bool is_invalid = list.size() != tuple.size();
+  auto calc_iter_ex = [&]<bool with_seams_, bool _single_connect>() -> void * {
+    Vector<void *> tmp_py_islands;
 
-  assert(!is_invalid);
-  if (is_invalid) {
-    return false;
-  }
-  is_invalid = list.size() != 6;
-  assert(!is_invalid);
-  if (is_invalid) {
-    return false;
-  }
+    for (Vector<BMFace *> isl : IslandBase::calc_iter_ex<with_seams_, _single_connect>(umesh)) {
+      void *py_isl = pyapi.List_New(isl.size());
+      for (int i = 0; i < isl.size(); i++) {
+        BMFace *f = isl[i];
 
-  for (int i = 0; i < 6; i++) {
-    is_invalid = (list[i] != expected_address[i] or tuple[i] != expected_address[i]);
-    assert(!is_invalid);
-    if (is_invalid) {
-      return false;
+        void *py_face = UPyBMFace_CreatePyObject(umesh->bm, f, py_faces_offset);
+        pyapi.List_SetItem(py_isl, i, py_face);
+      }
+      tmp_py_islands.append(py_isl);
+    }
+
+    void *py_islands = pyapi.List_New(tmp_py_islands.size());
+    for (int i = 0; i < tmp_py_islands.size(); i++) {
+      void *py_isl = tmp_py_islands[i];
+      pyapi.List_SetItem(py_islands, i, py_isl);
+    }
+    return py_islands;
+  };
+
+  if (with_seams) {
+    if (single_connect) {
+      return calc_iter_ex.operator()<true, true>();
+    }
+    else {
+      return calc_iter_ex.operator()<true, false>();
     }
   }
-  return true;
-}
-
-/* Test MU_Vector `Vector((-1.0, 0.0, 1.0))`. */
-DLL_EXPORT bool PyMathutils_Vector_test(void *py_mu_vector)
-{
-  int dimention = *reinterpret_cast<int *>(reinterpret_cast<char *>(py_mu_vector) +
-                                           c_PyMU_Vector_size_offset);
-  bool is_invalid = dimention != 3;
-  assert(!is_invalid);
-  if (is_invalid) {
-    return false;
+  else {
+    if (single_connect) {
+      return calc_iter_ex.operator()<false, true>();
+    }
+    else {
+      return calc_iter_ex.operator()<false, false>();
+    }
   }
-
-  float3 *co = MU_Vector_from_py<float3>(py_mu_vector);
-  is_invalid = !((*co) == float3(-1.0f, 0.0f, 1.0f));
-  assert(!is_invalid);
-  return !is_invalid;
 }
 
 }; /* `extern C` */

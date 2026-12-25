@@ -789,7 +789,7 @@ class BVHTree2D:
     def from_bbox(cls, bbox):
         coords: list[Vector] = []
         coords_ext: list[Vector] = []
-        for line_a, line_b in pairwise(bbox.draw_data_lines()):
+        for line_a, line_b in splitshift_fast(bbox.draw_data_verts()):
             line_a = line_a.to_3d()
             line_b = line_b.to_3d()
 
@@ -931,7 +931,10 @@ def get_scale_from_texel() -> float:
 
 
 def sync():
-    return bpy.context.scene.tool_settings.use_uv_select_sync
+    try:
+        return bpy.context.scene.tool_settings.use_uv_select_sync
+    except AttributeError:  # _RestrictContext.
+        return True
 
 
 def calc_avg_normal(umeshes):

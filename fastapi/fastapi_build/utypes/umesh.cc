@@ -4,7 +4,7 @@
 #pragma once
 
 #include "umesh.hh"
-#include "bm_tag.hh"
+#include "utils/bm_tag.hh"
 #include <assert.h>
 
 #ifdef _WIN32
@@ -611,11 +611,7 @@ void UMesh::set_faces_tag(const bool state)
 void UMesh::set_visible_faces_tag()
 {
   if (this->is_full_face_selected()) {
-    UMESH_FACES_ITER(f, this)
-    {
-      const bool tag = is_visible<VisibleType::FullSelected>(f, this->sync);
-      BM_elem_flag_set(f, BM_ELEM_TAG, tag);
-    }
+    this->set_faces_tag(true);
   }
   else {
     if (this->sync) {

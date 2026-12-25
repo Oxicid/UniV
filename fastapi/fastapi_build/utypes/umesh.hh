@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include "bm_tag.hh"
 #include "bmesh.hh"
+#include "utils/bm_tag.hh"
 #include "uversion.hh"
 #include <assert.h>
 

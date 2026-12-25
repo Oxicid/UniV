@@ -1987,6 +1987,7 @@ class CustomDataLayer(StructBase):
     if version >= (3, 6, 0):
         sharing_info: c_void_p
 
+CD_BM_ELEM_PYPTR = 33
 
 # noinspection PyTypeHints
 # NOTE: Adding CustomData layers to a bmesh will invalidate any existing pointers.
@@ -2014,7 +2015,7 @@ class CustomData(StructBase):
     pool: c_void_p
     external: c_void_p
 
-    def get_offset(self, typ):
+    def get_offset(self, typ) -> int:
         return self.layers[self.get_active_layer_index(typ)].offset
 
     def get_active_layer_index(self, typ):
@@ -2045,6 +2046,30 @@ class CustomData(StructBase):
         def get_pin_and_select_offsets(self, uv_name: str):
             CD_PROP_BOOL = 50
             return self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii")), -1, -1
+
+    def ensure_py_faces_and_get_offset(self, umesh):
+        f = next(iter(umesh.bm.faces), None)  # For calling `BM_data_layer_add(bm, &bm->pdata, CD_BM_ELEM_PYPTR)`, if missed.
+        layer_idx = self.get_active_layer_index(CD_BM_ELEM_PYPTR)
+        if layer_idx <= -1:
+            return -1, None
+
+        assert f
+        return self.layers[layer_idx].offset, f
+
+    def ensure_py_corners_and_get_offset(self, umesh):
+        crn = None  # For calling `BM_data_layer_add(bm, &bm->pdata, CD_BM_ELEM_PYPTR)`, if missed.
+        for f in umesh.bm.faces:
+            for crn in f.loops:
+                crn = crn
+                break
+            break
+
+        layer_idx = self.get_active_layer_index(CD_BM_ELEM_PYPTR)
+        if layer_idx <= -1:
+            return -1, None
+
+        assert crn
+        return self.layers[layer_idx].offset, crn
 
     def __str__(self):
         layers = [self.layers[i].name.decode("utf-8", errors="replace") for i in range(int(self.totlayer))]

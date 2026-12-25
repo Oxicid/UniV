@@ -1824,8 +1824,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
             if f.tag:
                 f.tag = utils.is_flipped_uv(f, uv)
 
-        calc_iter_ex = Islands.calc_iter_ex if with_seams else Islands.calc_iter_without_ms_ex
-        islands_ = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands_ = [AdvIsland(i, umesh) for i in Islands.calc_iter_ex(umesh, with_seams)]
         return Islands(islands_, umesh)
 
     @staticmethod
@@ -1840,9 +1839,8 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
             if f.tag:
                 f.tag = utils.is_flipped_uv(f, uv)
 
-        calc_iter_ex = Islands.calc_iter_ex if with_seams else Islands.calc_iter_without_ms_ex
         islands = []
-        for faces in calc_iter_ex(umesh):
+        for faces in Islands.calc_iter_ex(umesh, with_seams):
             isl = AdvIsland(faces, umesh)
             if not isl.is_full_face_deselected():
                 islands.append(isl)
@@ -1854,8 +1852,7 @@ class UNIV_OT_Flip_VIEW3D(utypes.RayCastAndPick):
         for f in umesh.bm.faces:
             f.tag = utils.is_flipped_uv(f, uv)
 
-        calc_iter_ex = Islands.calc_iter_ex if with_seams else Islands.calc_iter_without_ms_ex
-        islands = [AdvIsland(i, umesh) for i in calc_iter_ex(umesh)]
+        islands = [AdvIsland(i, umesh) for i in Islands.calc_iter_ex(umesh, with_seams)]
         return Islands(islands, umesh)
 
     def pick_flip(self, umeshes: UMeshes):
@@ -2599,7 +2596,7 @@ class UNIV_OT_Break(Operator, utils.PaddingHelper):
                 if len(isl) < 2:
                     continue
 
-                sub_islands = isl.calc_sub_islands_all().islands
+                sub_islands = isl.calc_sub_islands_all(angle).islands
                 if len(sub_islands) <= 1:
                     continue
 
