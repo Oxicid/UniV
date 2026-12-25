@@ -1070,8 +1070,9 @@ class UNIV_OT_Flatten(bpy.types.Operator):
                                 or utils.is_boundary_sync(crn, uv)):  # fmt: skip
                             split_edges.add(crn.edge)
                 if split_edges:
-                    bmesh.ops.split_edges(umesh.bm, edges=list(split_edges))
-                    for e in split_edges:
+                    new_split_edges: dict = bmesh.ops.split_edges(umesh.bm, edges=list(split_edges))
+
+                    for e in new_split_edges.get("edges", []):
                         e.select = True
                     umesh.bm.select_flush(True)
 
