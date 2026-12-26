@@ -744,9 +744,9 @@ class ExtractData:
             byref(r_tris_size))
 
         return (
-            points[: r_lines_size.value] if r_points_size.value else [],
-            lines[: r_lines_size.value] if r_lines_size.value else [],
-            tris[: r_tris_size.value] if r_tris_size.value else [],
+            points[: r_points_size.value] if r_points_size else [],
+            lines[: r_lines_size.value] if r_lines_size else [],
+            tris[: r_tris_size.value] if r_tris_size else [],
         )
 
     @staticmethod

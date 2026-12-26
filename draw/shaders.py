@@ -239,25 +239,21 @@ class Shaders:
         color_glsl_constant = f"\nconst vec4 color = vec4({r:.6f}, {g:.6f}, {b:.6f}, {a:.6f});\n\n"
 
         dither_functions = color_glsl_constant + """
-        float dither8x8(vec2 position)
+        #define scale 0.15
+        #define radius 0.25
+        
+        float dots_pattern(vec2 uv)
         {
-            ivec2 p = ivec2(mod(position, 8.0));
+            uv *= scale; 
+            uv.x = uv.x - (uv.y * 0.333);
+            uv = fract(uv) * 2.0 - 1.0;
+            uv.x = uv.x + (uv.y * 0.333);
         
-            int index = 0;
-        
-            for (int i = 0; i < 3; i++) {
-                int xb = (p.x >> i) & 1;
-                int yb = (p.y >> i) & 1;
-        
-                index += ((xb ^ yb) * 2 + yb) << (2 * i);
-            }
-        
-            float limit = (float(index) + 0.5) / 32.0;
-        
-            return color.a > limit ? color.a/2.0f : color.a;
+            float grad = fract(length(uv) * radius);
+            float alpha = min(grad, radius/1.5);
+            return mix(0.0, alpha, color.a);
         }
         """
-
 
         shader_info.vertex_source(dither_functions+ """
         void main()
@@ -283,9 +279,9 @@ class Shaders:
             vec3 shaded = color.rgb * lambert_light;
 
             if (gl_FrontFacing) {
-                 fragColor = vec4(shaded, dither8x8(gl_FragCoord.xy));
+                 fragColor = vec4(shaded, dots_pattern(gl_FragCoord.xy));
             } else {
-                 fragColor = vec4(shaded * 0.6, dither8x8(gl_FragCoord.xy));
+                 fragColor = vec4(shaded * 0.6, dots_pattern(gl_FragCoord.xy));
             }
         }
         """)
