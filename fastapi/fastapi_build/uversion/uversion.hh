@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
-#define FASTAPI_VERSION 9
+#define FASTAPI_VERSION 10
 #define USE_GENERIC_UV_SYNC (bversion >= 5'00'00)
 #define USE_LEGACY_NONSYNC (bversion < 5'00'00 and bversion >= 3'02'00)
 #define USE_OLDEST_LEGACY_NONSYNC (bversion < 3'02'00)

@@ -465,7 +465,7 @@ Some operators, can interact with trims:
     overlay_3d_uv_edge_color: FloatVectorProperty(name="UV Select Edge", default=(0.82, 0.82, 0.82, 0.72),
         min=0.0, max=1.0, size=4, subtype="COLOR"
     )
-    overlay_3d_uv_face_color: FloatVectorProperty(name="UV Select Face", default=(0.0, 0.196, 0.7, 0.25),
+    overlay_3d_uv_face_color: FloatVectorProperty(name="UV Select Face", default=(0.0, 0.196, 1.0, 0.2),
         min=0.0, max=1.0, size=4, subtype="COLOR", update=_update_overlay_3d_uv_face_color
     )
     overlay_toggle_xray: BoolProperty(name="Toggle X-Ray", default=True,

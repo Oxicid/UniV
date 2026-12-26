@@ -46,15 +46,35 @@ def extract_seams_umesh(umesh: utypes.UMesh):
 
 def extract_non_sync_select_data(umesh: utypes.UMesh):
     assert not umesh.sync
-    from mathutils.geometry import tessellate_polygon
+    from ...utils import polyfill_beautify
 
-    verts_or_edges = []
+    def fill_tessellate_polygon_ex(ff):
+        coords = [v.co for v in ff.verts]
+        if len(coords) == 4:
+            flat_tris.append(coords[0])
+            flat_tris.append(coords[1])
+            flat_tris.append(coords[2])
+
+            flat_tris.append(coords[0])
+            flat_tris.append(coords[2])
+            flat_tris.append(coords[3])
+        elif len(coords) >= 5:
+            for a, b, c in polyfill_beautify(coords):
+                flat_tris.append(coords[a])
+                flat_tris.append(coords[b])
+                flat_tris.append(coords[c])
+        else:
+            flat_tris.extend(coords)
+
+
+    verts = []
+    edges = []
     flat_tris = []
-    normals = []
 
     vert_select_get = utils.get_vert_select_simple_func(umesh)
     edge_select_get = utils.get_edge_select_simple_func(umesh)
-    # uv = umesh.uv
+    get_face_select = utils.get_face_select_simple_func(umesh)
+
     match bpy.context.tool_settings.uv_select_mode:
         case "VERTEX":
             for f in utils.calc_visible_uv_faces_iter(umesh):
@@ -62,56 +82,55 @@ def extract_non_sync_select_data(umesh: utypes.UMesh):
                 if not any(selected_mask):
                     continue
 
-                if all(selected_mask):
-                    coords = [v.co for v in f.verts]
-                    # verts_or_edges_extend(coords)
-                    tessellated = tessellate_polygon((coords,))
-                    for a, b, c in tessellated:
-                        flat_tris.append(coords[a])
-                        flat_tris.append(coords[b])
-                        flat_tris.append(coords[c])
-                    normals.extend([f.normal] * (len(tessellated) * 3))
+                if get_face_select(f):
+                    fill_tessellate_polygon_ex(f)
+
+                    for crn in f.loops:
+                        pair_face = crn.link_loop_radial_prev.face
+                        if get_face_select(pair_face):
+                            continue
+                        if pair_face.select:  # Visible check.
+                            edges.append(crn.vert.co)
+                            edges.append(crn.link_loop_next.vert.co)
                 else:
-                    for select_state, v in zip(selected_mask, f.verts):
-                        if select_state:
-                            verts_or_edges.append(v.co)
+                    for crn in f.loops:
+                        if vert_select_get(crn):
+                            co = crn.vert.co
+                            verts.append(co)
+                            if edge_select_get(crn):
+                                edges.append(co)
+                                edges.append(crn.link_loop_next.vert.co)
+
         case "EDGE":
             for f in utils.calc_visible_uv_faces_iter(umesh):
-                selected_mask = [edge_select_get(crn) for crn in f.loops]
-                if not any(selected_mask):
-                    continue
+                if get_face_select(f):
+                    fill_tessellate_polygon_ex(f)
 
-                if all(selected_mask):
-                    coords = [v.co for v in f.verts]
-
-                    # prev_co = coords[-1]
-                    # for curr_co in coords:
-                    #     verts_or_edges_append(prev_co)
-                    #     verts_or_edges_append(curr_co)
-                    #     prev_co = curr_co
-
-                    tessellated = tessellate_polygon((coords,))
-                    for a, b, c in tessellated:
-                        flat_tris.append(coords[a])
-                        flat_tris.append(coords[b])
-                        flat_tris.append(coords[c])
-                    normals.extend([f.normal] * (len(tessellated) * 3))
+                    for crn in f.loops:
+                        pair_face = crn.link_loop_radial_prev.face
+                        if get_face_select(pair_face):
+                            continue
+                        if pair_face.select:  # Visible check.
+                            edges.append(crn.vert.co)
+                            edges.append(crn.link_loop_next.vert.co)
                 else:
-                    for select_state, crn in zip(selected_mask, f.loops):
-                        if select_state:
-                            verts_or_edges.append(crn.vert.co)
-                            verts_or_edges.append(crn.link_loop_next.vert.co)
+                    for crn in f.loops:
+                        if edge_select_get(crn):
+                            edges.append(crn.vert.co)
+                            edges.append(crn.link_loop_next.vert.co)
         case _:
             for f in utils.calc_selected_uv_faces_iter(umesh):
-                coords = [v.co for v in f.verts]
-                tessellated = tessellate_polygon((coords,))
-                for a, b, c in tessellated:
-                    flat_tris.append(coords[a])
-                    flat_tris.append(coords[b])
-                    flat_tris.append(coords[c])
-                normals.extend([f.normal] * (len(tessellated) * 3))
+                fill_tessellate_polygon_ex(f)
 
-    return verts_or_edges, (flat_tris, normals)
+                for crn in f.loops:
+                    pair_face = crn.link_loop_radial_prev.face
+                    if get_face_select(pair_face):
+                        continue
+                    if pair_face.select:  # Visible check.
+                        edges.append(crn.vert.co)
+                        edges.append(crn.link_loop_next.vert.co)
+
+    return verts, edges, flat_tris
 
 
 def extract_seams_umeshes(umeshes: utypes.UMeshes) -> list[Vector]:

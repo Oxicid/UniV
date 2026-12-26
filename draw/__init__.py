@@ -15,124 +15,112 @@ from . import shaders
 from . import mesh_extract
 from .. import fastapi
 from .text import TextDraw
-from .. import utils
+from .. import utils  # noqa
 from ..utypes import UMesh
 from ..preferences import univ_settings, prefs
 from .lines import LinesDrawSimple, LinesDrawSimple3D, DotLinesDrawSimple, SegmentsDrawSimple
 
 
-class DrawerNonSyncSelectProcessing:
-    @staticmethod
-    def draw_fn_2d(shader, batch, verts_lines_color, world_matrix):
-        verts_lines_shader, tris_shader = shader
-        verts_lines_batch, tris_batch = batch
+class DrawerNonSyncSelect3D:
 
+    def __init__(self, batch_verts, batch_edges, batch_faces, world_matrix):
+        self.batch_points = batch_verts
+        self.batch_lines = batch_edges
+        self.batch_faces = batch_faces
+
+        self.world_matrix = world_matrix
+
+        self.points_shader = shaders.POINT_UNIFORM_COLOR_3D
+        self.lines_shader = shaders.POLYLINE_UNIFORM_COLOR_3D
+        self.tris_shader = shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
+
+        # NOTE: Faces color stored in shader.
+        self.verts_color = univ_settings().overlay_3d_uv_vert_color
+        self.lines_color = univ_settings().overlay_3d_uv_edge_color
+
+    def __call__(self):
         shaders.blend_set_alpha()
         view_3d_theme = bpy.context.preferences.themes[0].view_3d
-        shaders.set_point_size(view_3d_theme.vertex_size + 1.0)
-        edge_width = getattr(view_3d_theme, "edge_width", 1.0) + 1.0
-        shaders.set_line_width(edge_width)
 
-        gpu.state.depth_test_set(
-            "ALWAYS" if univ_settings().overlay_toggle_xray else "LESS"
-        )  # enable deps-test
-        gpu.state.depth_mask_set(True)  # write in depth-buffer
+        if self.batch_faces:
+            gpu.state.depth_test_set("ALWAYS" if univ_settings().overlay_toggle_xray else "LESS")  # Enable deps-test.
+            gpu.state.depth_mask_set(True)  # write in depth-buffer
 
-        if tris_batch:
-            tris_shader.bind()
+            self.tris_shader.bind()
             rv3d = bpy.context.region_data
-            mvp = rv3d.perspective_matrix @ world_matrix
-            tris_shader.uniform_float("mvp", mvp)
+            mvp = rv3d.perspective_matrix @ self.world_matrix
+            self.tris_shader.uniform_float("mvp", mvp)
 
-            normal_matrix = world_matrix.to_3x3().inverted_safe().transposed()
-            tris_shader.uniform_float("normal_matrix", normal_matrix)
+            normal_matrix = self.world_matrix.to_3x3().inverted_safe().transposed()
+            self.tris_shader.uniform_float("normal_matrix", normal_matrix)
 
             view_dir = rv3d.view_rotation @ Vector((0.0, 0.0, 1.0))
-            tris_shader.uniform_float("light_dir", view_dir.xy)
+            self.tris_shader.uniform_float("light_dir", view_dir)
 
-            tris_batch.draw(tris_shader)
+            self.batch_faces.draw(self.tris_shader)
 
-        gpu.state.depth_test_set("ALWAYS")  # enable deps-test
-        gpu.state.depth_mask_set(True)
-        if verts_lines_batch:
-            verts_lines_shader.bind()
-            verts_lines_shader.uniform_float("color", verts_lines_color)
+            gpu.state.depth_test_set("ALWAYS")  # enable deps-test
+            gpu.state.depth_mask_set(True)
+
+        if self.batch_points:
+            shaders.set_point_size(view_3d_theme.vertex_size + 1.0)
+
+            self.points_shader.bind()
+            self.points_shader.uniform_float("color", self.verts_color)
+            rv3d = bpy.context.region_data
+
+            with gpu.matrix.push_pop():
+                gpu.matrix.load_projection_matrix(rv3d.window_matrix)
+                gpu.matrix.load_matrix(rv3d.view_matrix @ self.world_matrix)
+                self.batch_points.draw(self.points_shader)
+
+            shaders.set_point_size(1)
+
+        if self.batch_lines:
+            line_width = getattr(view_3d_theme, "line_width", 1.0) + 1.0
+            shaders.set_line_width(line_width)
+
+            self.lines_shader.bind()
+            self.lines_shader.uniform_float("color", self.lines_color)
             try:
-                # TODO: Split shaders by elem mode
-                shaders.set_line_width_vk(verts_lines_shader, edge_width)
+                shaders.set_line_width_vk(self.lines_shader, line_width)
             except:  # noqa
                 pass
             rv3d = bpy.context.region_data
 
             with gpu.matrix.push_pop():
                 gpu.matrix.load_projection_matrix(rv3d.window_matrix)
-                gpu.matrix.load_matrix(rv3d.view_matrix @ world_matrix)
-                verts_lines_batch.draw(verts_lines_shader)
+                gpu.matrix.load_matrix(rv3d.view_matrix @ self.world_matrix)
+                self.batch_lines.draw(self.lines_shader)
 
-        shaders.set_point_size(1)
-        shaders.set_line_width(1)
+            shaders.set_line_width(1)
+
         shaders.blend_set_none()
 
-    @staticmethod
-    def data_to_batch(data, shader):
-        verts_lines, (tris, normals) = data
-        verts_lines_shader, tris_shader = shader
-
-        if not verts_lines and not tris:
-            return None
-
-        verts_lines_batch = None
-        tris_batch = None
-        match bpy.context.tool_settings.uv_select_mode:
-            case "VERTEX":
-                if verts_lines:
-                    verts_lines_batch = batch_for_shader(
-                        verts_lines_shader, "POINTS", {"pos": verts_lines}
-                    )
-            case "EDGE":
-                if verts_lines:
-                    verts_lines_batch = batch_for_shader(
-                        verts_lines_shader, "LINES", {"pos": verts_lines}
-                    )
-
-        if tris:
-            tris_batch = batch_for_shader(tris_shader, "TRIS", {"pos": tris, "normal": normals})
-
-        if verts_lines_batch or tris_batch:
-            return verts_lines_batch, tris_batch
-        return None
-
-    @staticmethod
-    def get_color():
-        if bpy.context.tool_settings.uv_select_mode == "VERTEX":
-            return univ_settings().overlay_3d_uv_vert_color
-        else:
-            return univ_settings().overlay_3d_uv_edge_color
-
     @classmethod
-    def update_color(cls):
-        for idx, drawer in enumerate(Drawer3D.drawers):
-            if drawer is cls.draw_fn_2d:
-                shader, c = Drawer3D.shaders_with_color[idx]
-                color = cls.get_color()
-                Drawer3D.shaders_with_color[idx] = (shader, color)
-        for draw_calls in Drawer3D.draw_objects.values():
-            for draw_call in draw_calls:
-                if draw_call.draw_fn is cls.draw_fn_2d:
-                    draw_call.color = cls.get_color()
-
-    @staticmethod
-    def get_shader():
-        if bpy.context.tool_settings.uv_select_mode == "VERTEX":
-            return (
-                shaders.POINT_UNIFORM_COLOR_3D,
-                shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT,
-            )
+    def init(cls, umesh):
+        if fastapi.FastAPI.lib:
+            verts, lines_, tris = fastapi.ExtractData.extract_non_sync_select_3d_data(umesh)
         else:
-            return (
-                shaders.POLYLINE_UNIFORM_COLOR_3D,
-                shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT,
-            )
+            verts, lines_, tris = mesh_extract.extract_non_sync_select_data(umesh)
+
+        verts_batch = None
+        lines_batch = None
+        tris_batch = None
+
+        if len(verts):
+            points_shader = shaders.POINT_UNIFORM_COLOR_3D
+            verts_batch = batch_for_shader(points_shader, "POINTS", {"pos": verts})
+        if len(lines_):
+            lines_shader = shaders.POLYLINE_UNIFORM_COLOR_3D
+            lines_batch = batch_for_shader(lines_shader, "LINES", {"pos": lines_})
+        if len(tris):
+            tris_shader = shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
+            tris_batch = batch_for_shader(tris_shader, "TRIS", {"pos": tris})
+
+        if any((verts_batch, lines_batch, tris_batch)):
+            return cls(verts_batch, lines_batch, tris_batch, umesh.obj.matrix_world.copy())
+        return None
 
     @staticmethod
     def is_enable():
@@ -502,8 +490,6 @@ class DrawCallFlipped2D:
         return tris
 
 
-
-
 class DrawCallPadding2D:
     def __init__(self, batch_tris: gpu.types.GPUBatch, batch_lines: gpu.types.GPUBatch | None):
         self.shader = shaders.UNIFORM_COLOR_2D
@@ -548,26 +534,6 @@ class DrawCallPadding2D:
             batch_lines = None
 
         return cls(batch_tris, batch_lines)
-
-
-
-class DrawCall3D:
-    def __init__(self, draw_fn, shader, color, batch, world_matrix):
-        self.draw_fn = draw_fn
-        self.shader = shader
-        self.color = color
-        self.batch = batch
-        self.world_matrix = world_matrix
-        # To avoid iterating over all mesh elements again,
-        # UniV operators can control Update by adding extended draw elements on top of existing draw elements.
-        self.coords_extend = []
-        self.batch_extend = None
-
-    def __call__(self):
-        if self.batch:
-            self.draw_fn(self.shader, self.batch, self.color, self.world_matrix)
-        if self.batch_extend:
-            self.draw_fn(self.shader, self.batch_extend, self.color, self.world_matrix)
 
 
 class TrimDrawer:
@@ -1018,14 +984,13 @@ class Drawer2D:
 
 
 class Drawer3D:
-    draw_objects: dict[str, list[DrawCall3D]] = {}
-    drawers = []
-    shaders_with_color = []
-    mesh_extractors_with_batch = []
-    dirt = True
+    draw_objects: dict[str, list[DrawerNonSyncSelect3D]] = {}
+    drawers: list = []
+    dirt: bool = True
     handler = None
-    sync = True
-    frozen = False
+    sync: bool = True
+    frozen: bool = False
+
     uv_select_mode = ""
 
     prev_operators_size = 0
@@ -1035,28 +1000,13 @@ class Drawer3D:
     @classmethod
     def update_drawer_data(cls):
         drawers = []
-        shaders_with_color = []
-        mesh_extractors_with_batch = []
-        if True:  # if seam
-            drawers.append(DrawerNonSyncSelectProcessing.draw_fn_2d)
-            shaders_with_color.append(
-                (
-                    DrawerNonSyncSelectProcessing.get_shader(),
-                    DrawerNonSyncSelectProcessing.get_color(),
-                )
-            )
-            mesh_extractors_with_batch.append(
-                (
-                    mesh_extract.extract_non_sync_select_data,
-                    DrawerNonSyncSelectProcessing.data_to_batch,
-                )
-            )
+
+        if True:
+            drawers.append(DrawerNonSyncSelect3D)
 
         cls.dirt = True
         cls.draw_objects.clear()
         cls.drawers = drawers
-        cls.shaders_with_color = shaders_with_color
-        cls.mesh_extractors_with_batch = mesh_extractors_with_batch
         cls.uv_select_mode = bpy.context.tool_settings.uv_select_mode
 
         # Clean update tracker data
@@ -1104,23 +1054,21 @@ class Drawer3D:
         if not cls.dirt:
             return
 
+        global utils  # noqa
+        elem_mode = utils.get_select_mode_mesh() if False else utils.get_select_mode_uv()
         unique_objects_with_uv = [obj for obj in bpy.context.objects_in_mode_unique_data if obj.data.uv_layers]
         for obj in unique_objects_with_uv:
             obj_id = obj.name
             if obj_id not in draw_objects:
                 umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj)
                 umesh.sync = False
-                world_matrix = umesh.obj.matrix_world.copy()
+                umesh.elem_mode = elem_mode
 
                 draw_calls_seq = []
-                for drawer, (shader, color), (extract, to_batch) in zip(
-                    cls.drawers, cls.shaders_with_color, cls.mesh_extractors_with_batch
-                ):
-                    data = extract(umesh)
-                    draw_call = DrawCall3D(
-                        drawer, shader, color, to_batch(data, shader), world_matrix
-                    )
-                    draw_calls_seq.append(draw_call)
+                for drawer in cls.drawers:
+                    draw_obj = drawer.init(umesh)
+                    if draw_obj:
+                        draw_calls_seq.append(draw_obj)
 
                 draw_objects[obj_id] = draw_calls_seq
 
@@ -1138,7 +1086,8 @@ class Drawer3D:
 
     @classmethod
     def detect_update(cls):
-        """Updates to uv selection in non-sync mode cannot be determined via update handlers, so operator history checks must be used."""
+        """ NOTE: Updates to uv selection in non-sync mode cannot be determined via update handlers,
+        so operator history checks must be used."""
         operators = bpy.context.window_manager.operators
         operators_size = len(operators)
 
@@ -1156,10 +1105,12 @@ class Drawer3D:
         if cls.prev_operators_size != operators_size:
             cls.prev_operators_size = operators_size
             # Skip non-uv select operators
+
             if (
                 not last_operator_bl_idname.startswith("UV_OT")
                 or last_operator_bl_idname.startswith("UV_OT_univ_")
-                or "select" not in last_operator_bl_idname
+                or not ("select" in last_operator_bl_idname
+                or "UV_OT_shortest_path_pick" == last_operator_bl_idname)
             ):
                 # NOTE: Control update UniV operators manually
                 cls.last_operator_bl_idname = last_operator_bl_idname
@@ -1192,9 +1143,9 @@ class Drawer3D:
             Drawer3D.draw_objects.clear()
             return
 
-        if not any(
-            area.ui_type == "UV" for win in ctx.window_manager.windows for area in win.screen.areas
-        ):
+        if not any(area.ui_type == "UV"
+                   for win in ctx.window_manager.windows
+                   for area in win.screen.areas):
             Drawer3D.dirt = True
             Drawer3D.draw_objects.clear()
             return
@@ -1233,8 +1184,6 @@ class Drawer3D:
         safe_remove_update_tracker()
 
         cls.draw_objects.clear()
-        cls.mesh_extractors_with_batch.clear()
-        cls.shaders_with_color.clear()
         cls.drawers.clear()
 
         cls.dirt = True

@@ -11,7 +11,7 @@ from .. import utypes
 from .. import utils
 from ctypes import c_int, c_float, c_double, c_void_p, c_bool, POINTER, byref, py_object
 
-EXPECTED_FASTAPI_VERSION = 9
+EXPECTED_FASTAPI_VERSION = 10
 
 
 class FastAPI:
@@ -23,8 +23,8 @@ class FastAPI:
         cls.lib = cls.load_lib("univ_fastapi", expected_version=EXPECTED_FASTAPI_VERSION, load_from_tmp=False)
         if cls.lib.version() != EXPECTED_FASTAPI_VERSION:
             cls.failed_version = cls.lib.version()
-            cls.close()
             print(f"UniV: FastAPI: Expected version {EXPECTED_FASTAPI_VERSION}, given: {cls.lib.version()!r}.")
+            cls.close()
             return
 
         bversion = c_int.in_dll(cls.lib, 'bversion')
@@ -479,6 +479,27 @@ class FastAPI:
         )
         lib.UniV_extract_data_padding2d.restype = None
 
+
+        # void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
+        #                                             float3 *r_points,
+        #                                             int &r_points_size,
+        #                                             float3 *r_lines,
+        #                                             int &r_lines_size,
+        #                                             float3 *r_normals,
+        #                                             float3 *r_tris,
+        #                                             int &r_tris_size)
+
+        lib.UniV_extract_data_non_sync_selected_3d.argtypes = (
+            POINTER(btypes.c_UMesh),
+            POINTER(c_float),
+            POINTER(c_int),
+            POINTER(c_float),
+            POINTER(c_int),
+            POINTER(c_float),
+            POINTER(c_int),
+        )
+        lib.UniV_extract_data_padding2d.restype = None
+
     @classmethod
     def init_c_umesh(cls):
         lib = cls.lib
@@ -694,6 +715,38 @@ class ExtractData:
         return (
             tris[: r_tris_size.value] if r_tris_size.value else [],
             lines[: r_lines_size.value] if r_lines_size.value else [],
+        )
+
+    @staticmethod
+    def extract_non_sync_select_3d_data(umesh: "utypes.UMesh"):
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
+        total_points = umesh.total_corners * 2
+        total_edges = umesh.total_corners * 4
+        total_tris = utils.poly_to_tri_count(len(umesh.bm.faces), umesh.total_corners) * 3
+
+        tris = np.empty((total_tris, 3), np.float32)
+        lines = np.empty((total_edges, 3), np.float32)
+        points = np.empty((total_points, 3), np.float32)
+
+        r_tris_size = c_int()
+        r_lines_size = c_int()
+        r_points_size = c_int()
+
+        FastAPI.lib.UniV_extract_data_non_sync_selected_3d(
+            byref(c_umesh),
+            points.ctypes.data_as(POINTER(c_float)),
+            byref(r_points_size),
+
+            lines.ctypes.data_as(POINTER(c_float)),
+            byref(r_lines_size),
+
+            tris.ctypes.data_as(POINTER(c_float)),
+            byref(r_tris_size))
+
+        return (
+            points[: r_lines_size.value] if r_points_size.value else [],
+            lines[: r_lines_size.value] if r_lines_size.value else [],
+            tris[: r_tris_size.value] if r_tris_size.value else [],
         )
 
     @staticmethod

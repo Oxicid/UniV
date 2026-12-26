@@ -222,7 +222,7 @@ class Shaders:
     @classmethod
     def init_flat_shading_uniform_color(cls):
         vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
-        vert_out.smooth("VEC3", "fcolor")
+        vert_out.smooth("VEC3", "fpos")
 
         shader_info = gpu.types.GPUShaderCreateInfo()
         shader_info.push_constant("MAT4", "mvp")
@@ -230,7 +230,6 @@ class Shaders:
         shader_info.push_constant("VEC2", "light_dir")
 
         shader_info.vertex_in(0, "VEC3", "pos")
-        shader_info.vertex_in(1, "VEC3", "normal")
         shader_info.vertex_out(vert_out)
         shader_info.fragment_out(0, "VEC4", "fragColor")
 
@@ -239,14 +238,43 @@ class Shaders:
         r, g, b, a = preferences.univ_settings().overlay_3d_uv_face_color
         color_glsl_constant = f"\nconst vec4 color = vec4({r:.6f}, {g:.6f}, {b:.6f}, {a:.6f});\n\n"
 
-        shader_info.vertex_source(color_glsl_constant + """
-        void main()
-        {   
-            vec3 n = normal_matrix * normal;
+        dither_functions = color_glsl_constant + """
+        float dither8x8(vec2 position)
+        {
+            ivec2 p = ivec2(mod(position, 8.0));
+        
+            int index = 0;
+        
+            for (int i = 0; i < 3; i++) {
+                int xb = (p.x >> i) & 1;
+                int yb = (p.y >> i) & 1;
+        
+                index += ((xb ^ yb) * 2 + yb) << (2 * i);
+            }
+        
+            float limit = (float(index) + 0.5) / 32.0;
+        
+            return color.a > limit ? color.a/2.0f : color.a;
+        }
+        """
 
+
+        shader_info.vertex_source(dither_functions+ """
+        void main()
+        {
             vec4 clip_ = mvp * vec4(pos, 1.0);
             clip_.z -= 0.00005 * clip_.w;
             gl_Position = clip_;
+
+            fpos = pos;
+        }
+        """)
+
+        shader_info.fragment_source(dither_functions + """
+        void main()
+        {
+            vec3 n = normalize(cross(dFdx(fpos), dFdy(fpos)));
+            n = normalize(normal_matrix * n);
             
             float derive_z = sqrt(1.0f - light_dir.x*light_dir.x - light_dir.y*light_dir.y);
             vec3 light_dir_ = vec3(light_dir, derive_z);
@@ -254,33 +282,13 @@ class Shaders:
             float lambert_light = max(dot(n, light_dir_), 0.3);
             vec3 shaded = color.rgb * lambert_light;
 
-            fcolor = shaded;
-        }
-        """)
-
-        shader_info.fragment_source(color_glsl_constant + """
-        void main()
-        {
             if (gl_FrontFacing) {
-                fragColor = vec4(fcolor, color.a);
+                 fragColor = vec4(shaded, dither8x8(gl_FragCoord.xy));
             } else {
-                fragColor = vec4(fcolor * 0.6, color.a);
+                 fragColor = vec4(shaded * 0.6, dither8x8(gl_FragCoord.xy));
             }
         }
         """)
 
         global FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
         FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = gpu.shader.create_from_info(shader_info)
-
-    @staticmethod
-    def unpack_vec4() -> str:
-        return """
-        vec4 unpack_vec4(uint packed) {
-            float r = float((packed >> 24) & 0xFF000000u) / 255.0;
-            float g = float((packed >> 16) & 0x00FF0000u) / 255.0;
-            float b = float((packed >> 8)  & 0x0000FF00u) / 255.0;
-            float a = float(packed & 0x000000FF) / 255.0;
-            return vec4(r, g, b, a);
-        }
-
-        """

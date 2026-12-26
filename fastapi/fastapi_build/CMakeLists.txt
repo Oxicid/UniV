@@ -45,6 +45,7 @@ add_library(univ_fastapi SHARED
 	${CMAKE_SOURCE_DIR}/mesh_extract/constraints.cc
 	${CMAKE_SOURCE_DIR}/mesh_extract/flips.cc
 	${CMAKE_SOURCE_DIR}/mesh_extract/padding.cc
+	${CMAKE_SOURCE_DIR}/mesh_extract/non_sync_select.cc
 	
 	
 	${CMAKE_SOURCE_DIR}/override/customdata.cc
