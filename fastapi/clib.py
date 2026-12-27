@@ -500,6 +500,31 @@ class FastAPI:
         )
         lib.UniV_extract_data_padding2d.restype = None
 
+        # DLL_EXPORT void UniV_extract_data_stretch_area_2d(UMesh *umesh,
+        #                                                   float2 *r_points,
+        #                                                   int &r_points_size,
+        #                                                   float *r_area_ratio,
+        #                                                   int *r_idx,
+        #                                                   int &r_idx_size,
+        #                                                   float &r_total_area_uv,
+        #                                                   float &r_total_area_3d,
+        #                                                   float3 input_scale)
+
+        lib.UniV_extract_data_stretch_area_2d.argtypes = (
+            POINTER(btypes.c_UMesh),
+            POINTER(c_float),  # r_points
+            POINTER(c_int),  # r_points_size
+            POINTER(c_float),  # r_area_ratio
+
+            POINTER(c_int),  # r_idx
+            POINTER(c_int),  # r_idx_size
+
+            POINTER(c_float),  # r_total_area_uv
+            POINTER(c_float),  # r_total_area_3d
+            btypes.vec3f,  # input_scale
+        )
+        lib.UniV_extract_data_padding2d.restype = None
+
     @classmethod
     def init_c_umesh(cls):
         lib = cls.lib
@@ -747,6 +772,57 @@ class ExtractData:
             points[: r_points_size.value] if r_points_size else [],
             lines[: r_lines_size.value] if r_lines_size else [],
             tris[: r_tris_size.value] if r_tris_size else [],
+        )
+
+
+    @staticmethod
+    def extract_data_stretch_area_2d(umesh: "utypes.UMesh"):
+        c_umesh: btypes.c_UMesh = umesh.c_umesh
+        total_points = umesh.total_corners
+        total_tris = utils.poly_to_tri_count(len(umesh.bm.faces), umesh.total_corners) * 3
+
+        points = np.empty((total_points, 2), np.float32)
+        area_aspect = np.empty(total_points, np.float32)
+
+        r_idx = np.empty((total_tris, 3), np.int32)
+
+        r_points_size = c_int()
+        r_idx_size = c_int()
+
+        r_total_area_uv = c_float()
+        r_total_area_3d = c_float()
+
+
+        scale = umesh.check_uniform_scale()
+        if not scale:
+            scale = (1.0, 1.0, 1.0)
+
+        c_scale = btypes.vec3f()
+        c_scale.x = scale[0]  # noqa
+        c_scale.y = scale[1]  # noqa
+        c_scale.z = scale[2]  # noqa
+
+        FastAPI.lib.UniV_extract_data_stretch_area_2d(
+            byref(c_umesh),
+
+            points.ctypes.data_as(POINTER(c_float)),
+            byref(r_points_size),
+            area_aspect.ctypes.data_as(POINTER(c_float)),
+
+            r_idx.ctypes.data_as(POINTER(c_int)),
+            byref(r_idx_size),
+
+            byref(r_total_area_uv),
+            byref(r_total_area_3d),
+            c_scale
+        )
+
+        return (
+            points[: r_points_size.value] if r_points_size else [],
+            r_idx[: r_idx_size.value] if r_idx_size else [],
+            area_aspect[: r_points_size.value] if r_points_size else [],
+            r_total_area_3d.value,
+            r_total_area_uv.value
         )
 
     @staticmethod

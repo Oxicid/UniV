@@ -432,6 +432,8 @@ Some operators, can interact with trims:
     overlay_2d_show_uv_padding: BoolProperty(name="Show Padding", default=True, update=_update_drawer_2d_enable)
     overlay_2d_is_half_padding: BoolProperty(name="Half Padding", default=True, update=_update_drawer_2d_enable)
 
+    overlay_2d_show_uv_stretch: BoolProperty(name="Show Stretch", default=True, update=_update_drawer_2d_enable)
+
     overlay_2d_uv_edge_h_constraints_color: FloatVectorProperty(name="H-Constr", default=(0.85, 1.0, 0.0, 0.15),
         min=0.0, max=1.0, size=4, subtype="COLOR"
     )

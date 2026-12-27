@@ -41,8 +41,7 @@ def calc_face_area_3d(f, scale) -> float:
         n += v_prev_yzx
 
         v_prev = v_curr
-    # TODO: Need multiply to 0.5 ???
-    return n.length
+    return n.length * 0.5
 
 def calc_face_area_from_coords_3d_squared(coords) -> float:
     """newell cross"""
@@ -61,6 +60,25 @@ def calc_face_area_from_coords_3d_squared(coords) -> float:
 
         co_prev = co_curr
     return n.length
+
+def calc_faces_area_scaled_fn(scale):
+    from . import vec_isclose, vec_isclose_to_uniform_abs
+    def catcher(scale_xyz, scale_z):
+        if vec_isclose_to_uniform_abs(scale_xyz):
+            return BMFace.calc_area
+
+        elif vec_isclose(scale_xyz, scale_xyz.xxx):
+            def calc_area_z(f):
+                return f.calc_area() * scale_z
+            return calc_area_z
+        else:
+            def calc_area_xyz(f):
+                return calc_face_area_3d(f, scale_xyz)
+            return calc_area_xyz
+
+    scale = Vector([abs(c) for c in scale])
+    return catcher(scale, scale.z ** 2)
+
 
 def calc_face_area_uv(f, uv) -> float:
     corners = f.loops

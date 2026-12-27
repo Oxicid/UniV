@@ -536,6 +536,94 @@ class DrawCallPadding2D:
         return cls(batch_tris, batch_lines)
 
 
+class DrawCallStretchArea2D:
+    def __init__(self, batch: gpu.types.GPUBatch, total_3d_area, total_uv_area):
+        self.shader = shaders.STRETCH_AREA_UV
+        # NOTE: The original `color` block is referenced directly,
+        #  so color changes are reflected automatically without requiring an explicit `update` call.
+        self.batch = batch
+        self.total_3d_area = total_3d_area
+        self.total_uv_area = total_uv_area
+
+    def __call__(self):
+        shaders.blend_set_alpha()
+        # shaders.depth_test_set_less()
+
+        self.shader.bind()
+        self.shader.uniform_float("total_area_ratio", Drawer2D.total_stretch_area_ratio)
+        self.shader.uniform_float("viewProjectionMatrix", gpu.matrix.get_projection_matrix())
+        self.batch.draw(self.shader)
+
+        # shaders.depth_test_set_none()
+        shaders.blend_set_none()
+
+    @classmethod
+    def init(cls, umesh: UMesh) -> "DrawCallStretchArea2D | None":
+        if fastapi.FastAPI.lib:
+            try:
+                vertices, indices, aspect_ratio, total_3d_area, total_uv_area = fastapi.ExtractData.extract_data_stretch_area_2d(umesh)  # fmt: skip
+            except OSError:
+                # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
+                #  This needs to be fixed, or a custom arena implementation should be created.
+                vertices, indices, aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
+        else:
+            vertices, indices, aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
+
+        if not len(vertices):
+            return None
+
+        shader = shaders.STRETCH_AREA_UV
+        batch_tris = batch_for_shader(shader, 'TRIS', {"pos": vertices, "input_aspect_ratio": aspect_ratio}, indices=indices)
+
+        return cls(batch_tris, total_3d_area, total_uv_area)
+
+
+    @classmethod
+    def extract_data(cls, umesh: "utypes.UMesh"):  # noqa
+        FLT_EPSILON = 1.192092896e-07
+
+        from mathutils.geometry import tessellate_polygon
+        from ..utils import calc_signed_area_uv_from_points_unnormalized
+
+        all_coords_r: list[Vector] = []
+        indices_r: list[list[int]] = []
+        aspect_ratio_r: list[float] = []
+
+        total_3d_area_r = 0.0
+        total_uv_area_r = 0.0
+
+        scale = umesh.check_uniform_scale()
+        if not scale:
+            scale = Vector((1.0, 1.0, 1.0))
+        calc_face_area = utils.calc_faces_area_scaled_fn(scale)
+
+        offset = 0
+        uv = umesh.uv
+        for f in utils.calc_visible_uv_faces_iter(umesh):
+
+            coords_uv = [crn[uv].uv for crn in f.loops]
+            all_coords_r.extend(coords_uv)
+            coords_size = len(coords_uv)
+
+            area_uv = abs(calc_signed_area_uv_from_points_unnormalized(coords_uv))
+            area_3d = calc_face_area(f)
+            total_3d_area_r += area_3d
+            total_uv_area_r += area_uv
+
+            tessellated = tessellate_polygon([coords_uv])
+            if area_uv > FLT_EPSILON and area_3d > FLT_EPSILON:
+                aspect_ratio = area_uv / area_3d
+            else:
+                aspect_ratio = 0.0
+            aspect_ratio_r.extend([aspect_ratio, ] * coords_size)
+
+            for a, b, c in tessellated:
+                indices_r.append([a + offset, b + offset, c + offset] )
+            offset += coords_size
+
+        return all_coords_r, indices_r, aspect_ratio_r, total_3d_area_r, total_uv_area_r
+
+
 class TrimDrawer:
     line_shader = None
     tris_shader = None
@@ -825,17 +913,23 @@ def safe_remove_update_tracker():
 
 
 class Drawer2D:
-    draw_objects: dict[str, list[DrawCallSeams2D | DrawCallConstraints2D]] = {}
-    drawers: list[type[DrawCallSeams2D | DrawCallConstraints2D | DrawCallPadding2D | DrawCallFlipped2D]] = []
+    draw_objects: dict[str, list[DrawCallSeams2D | DrawCallConstraints2D | DrawCallPadding2D | DrawCallFlipped2D | DrawCallStretchArea2D]] = {}
+    drawers: list[type[DrawCallSeams2D | DrawCallConstraints2D | DrawCallPadding2D | DrawCallFlipped2D | DrawCallStretchArea2D]] = []
     dirt = True
     handler = None
     sync = True
     frozen = False
 
+    # Vars for shader.
+    total_stretch_area_ratio = 0.0
+
     @classmethod
     def update_drawer_data(cls):
         drawers = []
         pref = prefs()
+        if pref.overlay_2d_show_uv_stretch:
+            drawers.append(DrawCallStretchArea2D)
+
         if pref.overlay_2d_show_uv_constraints:
             drawers.append(DrawCallConstraints2D)
 
@@ -896,6 +990,24 @@ class Drawer2D:
             for draw_obj_key in draw_objects.copy():
                 if draw_obj_key not in names:
                     del draw_objects[draw_obj_key]
+
+        # Update `total_stretch_area_ratio`.
+        if prefs().overlay_2d_show_uv_stretch:
+            global_total_uv_face_areas = 0.0
+            global_total_3d_face_areas = 0.0
+
+            for drawers in draw_objects.values():
+                for draw_call_obj in drawers:
+                    if type(draw_call_obj) == DrawCallStretchArea2D:
+                        global_total_uv_face_areas += draw_call_obj.total_uv_area
+                        global_total_3d_face_areas += draw_call_obj.total_3d_area
+                        break
+
+            FLT_EPSILON = 1.192092896e-07
+            if global_total_uv_face_areas > FLT_EPSILON and global_total_3d_face_areas > FLT_EPSILON:
+                cls.total_stretch_area_ratio = global_total_uv_face_areas / global_total_3d_face_areas
+            else:
+                cls.total_stretch_area_ratio = 0.0
 
         cls.dirt = False
 

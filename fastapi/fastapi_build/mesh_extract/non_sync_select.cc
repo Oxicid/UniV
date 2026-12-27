@@ -101,11 +101,6 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
     return;
   }
 
-  if (umesh->uv == -1) {
-    std::cout << "UniV: FastAPI: UniV_extract_data_flipped2d: Can't get uv layer index.\n";
-    return;
-  }
-
   if (!USE_GENERIC_UV_SYNC) {
     assert(umesh->uv_vert_select >= 0);
     if (umesh->uv_vert_select <= -1) [[unlikely]] {
@@ -121,9 +116,6 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
   }
 
   auto non_sync_sel_impl = [&]<VisibleType VT, SelectType ST, BMElemMode EM>() {
-    // float2 *arrptr = r_array;
-    const int uv = umesh->uv;
-
     MemArena *arena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "param polyfill arena");
     Heap *heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
 
@@ -134,8 +126,6 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
       }
       if (is_face_selected<VT, ST>(f, umesh)) {
         polyfill_add_to_buffer_3d(f, r_tris, r_tris_size, arena, heap);
-        for (int i = 0; i < (f->len - 2); i++) {
-        }
 
         CORNERS_ITER(crn, f)
         {

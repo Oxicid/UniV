@@ -22,6 +22,8 @@ POLYLINE_FLAT_COLOR_3D = None
 # The color doesn't go into the shader, so it's hardcoded as a constant that gets updated when the color changes.
 FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = None
 
+STRETCH_AREA_UV = None
+
 POLYLINE_UNIFORM_COLOR_2D = None  # Edge Shader with width support
 POLYLINE_UNIFORM_COLOR_3D = None  # DEPRECATE (used for 3.4 and less version)
 
@@ -166,6 +168,7 @@ class Shaders:
                 bgl.glDisable(bgl.GL_DEPTH_TEST)
 
         cls.init_flat_shading_uniform_color()
+        cls.init_stretch_area()
 
     @staticmethod
     def create_img_shader() -> tuple[gpu.types.GPUBatch, gpu.types.GPUShader]:
@@ -176,9 +179,11 @@ class Shaders:
         shader_info = gpu.types.GPUShaderCreateInfo()
         shader_info.push_constant("MAT4", "viewProjectionMatrix")
         # shader_info.push_constant('MAT4', "modelMatrix")
+
         shader_info.sampler(0, "FLOAT_2D", "image")
         shader_info.vertex_in(0, "VEC2", "position")
         shader_info.vertex_in(1, "VEC2", "uv")
+
         shader_info.vertex_out(vert_out)
         shader_info.fragment_out(0, "VEC4", "FragColor")
         shader_info.vertex_source(
@@ -288,3 +293,75 @@ class Shaders:
 
         global FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
         FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = gpu.shader.create_from_info(shader_info)
+
+    @classmethod
+    def init_stretch_area(cls):
+        vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
+        vert_out.flat("FLOAT", "aspect")
+
+        info = gpu.types.GPUShaderCreateInfo()
+        info.push_constant("MAT4", "viewProjectionMatrix")
+        info.push_constant("FLOAT", "total_area_ratio")
+
+        info.vertex_in(0, "VEC2", "pos")
+        info.vertex_in(1, "FLOAT", "input_aspect_ratio")
+        info.vertex_out(vert_out)
+
+        info.fragment_out(0, "VEC4", "fragColor")
+
+        # from .. import preferences
+        extra_fn = """
+        float inv_lerp(float a, float b, float v){
+            float ratio_range = b - a;
+            return (ratio_range != 0.0f) ? ((v - a) / ratio_range): 0.0f;
+            }
+        
+        float remap(float v, float i_min, float i_max, float o_min, float o_max) {
+            return mix(o_min, o_max, inv_lerp(i_min, i_max, v));}
+        
+        vec4 stretch_to_rgba(float ratio)
+        {
+            float r = 0.0;
+            float g = 0.0;
+            float b = 0.0;
+            
+            /* Interpolate three colors. */
+            if (ratio < 0.5) {
+              r = mix(1.0, 0.0 - 1.0, ratio);
+              g = mix(0.0, 1.0 * 2.0, ratio);
+            }
+            else {
+              g = mix(1.0 * 2.0, 0.0, ratio);
+              b = mix(0.0 - 1.0, 1.0, ratio);
+            }
+
+            float alpha = abs(ratio - 0.50) * 1.5;
+            alpha = min(alpha*alpha, 0.15);
+            
+            return vec4(r, g, b, alpha);
+        }
+        
+        """
+
+        info.vertex_source(extra_fn + """
+        void main() 
+        {
+            gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
+            aspect = input_aspect_ratio;
+        }
+        """)
+
+        info.fragment_source(extra_fn + """
+        void main() 
+        {   
+            float max_tot_area_ratio = total_area_ratio * 2.0f;
+            float min_tot_area_ratio = total_area_ratio - (max_tot_area_ratio - total_area_ratio);
+            
+            float stretch = remap(aspect, min_tot_area_ratio, max_tot_area_ratio, 0.00, 1.0);
+            fragColor = stretch_to_rgba(stretch);
+        }
+        """)
+
+        global STRETCH_AREA_UV
+        STRETCH_AREA_UV = gpu.shader.create_from_info(info)
+

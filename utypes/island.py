@@ -793,7 +793,6 @@ class AdvIsland:
 
                     for f in self:
                         area += calc_face_area_3d(f, scale)
-                    area *= 0.5
         else:
             for f in self:
                 area += f.calc_area()

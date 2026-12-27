@@ -667,6 +667,9 @@ class UNIV_PT_GlobalSettings(Panel):
                 col.active = pref.overlay_2d_enable
 
                 row = col.row(align=True)
+                row.prop(pref, "overlay_2d_show_uv_stretch")
+
+                row = col.row(align=True)
                 row.prop(pref, "overlay_2d_show_uv_edge_seam", text="")
                 row.prop(pref, "overlay_2d_uv_edge_seam_color")
 

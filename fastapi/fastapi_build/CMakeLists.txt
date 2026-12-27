@@ -37,6 +37,7 @@ add_library(univ_fastapi SHARED
 	${CMAKE_SOURCE_DIR}/utils/bm_walk.cc
 	${CMAKE_SOURCE_DIR}/utils/umath.cc
 	${CMAKE_SOURCE_DIR}/utils/bm_tag.cc
+	${CMAKE_SOURCE_DIR}/utils/ubm.cc
 	${CMAKE_SOURCE_DIR}/utils/bm_iterable.cc
 
 
@@ -46,6 +47,7 @@ add_library(univ_fastapi SHARED
 	${CMAKE_SOURCE_DIR}/mesh_extract/flips.cc
 	${CMAKE_SOURCE_DIR}/mesh_extract/padding.cc
 	${CMAKE_SOURCE_DIR}/mesh_extract/non_sync_select.cc
+	${CMAKE_SOURCE_DIR}/mesh_extract/stretch_area.cc
 	
 	
 	${CMAKE_SOURCE_DIR}/override/customdata.cc

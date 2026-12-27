@@ -79,6 +79,8 @@ def vec_isclose(a, b, abs_tol: float = 0.00001):
 def vec_isclose_to_uniform(delta: Vector, abs_tol: float = 0.00001):
     return all(isclose(component, 1.0, abs_tol=abs_tol) for component in delta)
 
+def vec_isclose_to_uniform_abs(delta: Vector, abs_tol: float = 0.00001):
+    return all(isclose(abs(component), 1.0, abs_tol=abs_tol) for component in delta)
 
 def vec_isclose_to_zero(delta: Vector, abs_tol: float = 0.00001):
     return all(isclose(component, 0.0, abs_tol=abs_tol) for component in delta)

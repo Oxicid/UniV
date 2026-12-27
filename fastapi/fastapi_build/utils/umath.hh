@@ -58,6 +58,11 @@ inline bool vec_isclose_to_uniform(float3 delta, float abs_tol = 0.00001f)
   return math::is_equal(delta, float3(1.0f, 1.0f, 1.0f), abs_tol);
 }
 
+inline bool vec_isclose_to_uniform_abs(float3 delta, float abs_tol = 0.00001f)
+{
+  return math::is_equal(math::abs(delta), float3(1.0f, 1.0f, 1.0f), abs_tol);
+}
+
 template<typename T>
 inline bool rotate_2d(Vector<T> &points, float angle, float2 pivot, float aspect = 1.0f)
 {
