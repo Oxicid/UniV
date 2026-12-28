@@ -539,8 +539,6 @@ class DrawCallPadding2D:
 class DrawCallStretchArea2D:
     def __init__(self, batch: gpu.types.GPUBatch, total_3d_area, total_uv_area):
         self.shader = shaders.STRETCH_AREA_UV
-        # NOTE: The original `color` block is referenced directly,
-        #  so color changes are reflected automatically without requiring an explicit `update` call.
         self.batch = batch
         self.total_3d_area = total_3d_area
         self.total_uv_area = total_uv_area
@@ -622,6 +620,124 @@ class DrawCallStretchArea2D:
             offset += coords_size
 
         return all_coords_r, indices_r, aspect_ratio_r, total_3d_area_r, total_uv_area_r
+
+class DrawCallStretchAngle2D:
+    def __init__(self, batch: gpu.types.GPUBatch):
+        self.shader = shaders.STRETCH_ANGLE_UV
+        self.batch = batch
+
+    def __call__(self):
+        aspect = 1.0
+        space_data = bpy.context.area.spaces.active
+        if space_data and space_data.image:
+            image_width, image_height = space_data.image.size
+            if image_height:
+                aspect = image_width / image_height
+
+        shaders.blend_set_alpha()
+
+        self.shader.bind()
+        self.shader.uniform_float("aspect", aspect)
+        self.shader.uniform_float("viewProjectionMatrix", gpu.matrix.get_projection_matrix())
+        self.batch.draw(self.shader)
+
+        shaders.blend_set_none()
+
+    @classmethod
+    def init(cls, umesh: UMesh) -> "DrawCallStretchAngle2D | None":
+        if fastapi.FastAPI.lib:
+            try:
+                vertices, indices, angles_uv, angles_3d = fastapi.ExtractData.extract_data_stretch_angle_2d(umesh)  # fmt: skip
+            except OSError:
+                # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
+                #  This needs to be fixed, or a custom arena implementation should be created.
+                vertices, indices, angles_uv, angles_3d = cls.extract_data(umesh)
+        else:
+            vertices, indices, angles_uv, angles_3d = cls.extract_data(umesh)
+
+
+        if not len(vertices):
+            return None
+
+        shader = shaders.STRETCH_ANGLE_UV
+        batch_tris = batch_for_shader(shader, 'TRIS', {"pos": vertices, "angles_uv": angles_uv, "angles_3d": angles_3d}, indices=indices)
+
+        return cls(batch_tris)
+
+    @classmethod
+    def extract_data(cls, umesh: "utypes.UMesh"):  # noqa
+        from mathutils.geometry import tessellate_polygon
+        all_coords_r: list[Vector] = []
+        indices_r: list[list[int]] = []
+
+        face_sizes = []
+        coords_size = 0
+        offset = 0
+        uv = umesh.uv
+
+        scale = umesh.check_uniform_scale()
+        if not scale:
+            scale = Vector((1.0, 1.0, 1.0))
+
+        vectors_uv = []
+        angles_3d = []
+        for f in utils.calc_visible_uv_faces_iter(umesh):
+            prev_crn = f.loops[-1]
+
+            # Store last vectors, for 10% speedup for quads (for tris better).
+            last_uv_co = prev_crn[uv].uv
+            next_crn = prev_crn.link_loop_next
+            last_uv_vec = (last_uv_co - next_crn[uv].uv).to_tuple()
+            last_3d_vec = (prev_crn.vert.co - next_crn.vert.co)
+            last_3d_vec *= scale
+
+            prev_uv_vec = last_uv_vec
+            prev_3d_vec = last_3d_vec
+            coords_uv = []
+            for crn in f.loops:
+                if crn != prev_crn:
+                    uv_co = crn[uv].uv
+                    coords_uv.append(uv_co)
+
+                    next_crn = crn.link_loop_next
+                    curr_uv_vec = (uv_co - next_crn[uv].uv).to_tuple()
+                    curr_3d_vec = (crn.vert.co - next_crn.vert.co)
+                    curr_3d_vec *= scale
+                else:
+                    coords_uv.append(last_uv_co)
+                    curr_uv_vec = last_uv_vec
+                    curr_3d_vec = last_3d_vec
+
+                # Send UVs to the shader and let it compute the aspect corrected angle.
+                vectors_uv.append(curr_uv_vec)
+                vectors_uv.append(prev_uv_vec)
+                # Compute 3D angle here. */
+                angles_3d.append(curr_3d_vec.angle(prev_3d_vec, 0.0))
+
+                prev_uv_vec = curr_uv_vec
+                prev_3d_vec = curr_3d_vec
+
+
+            all_coords_r.extend(coords_uv)
+            face_sizes.append(coords_size)  # Not included.
+            coords_size = len(coords_uv)
+
+            for a, b, c in tessellate_polygon([coords_uv]):
+                indices_r.append([a + offset, b + offset, c + offset] )
+            offset += coords_size
+
+        if all_coords_r:
+            import numpy as np
+            np_vectors_uv = np.array(vectors_uv, dtype=np.float32)
+
+            x = np_vectors_uv[:, 0, None]
+            y = np_vectors_uv[:, 1, None]
+            np_angles_uv = np.atan2(y, x)
+            np_angles_uv = np_angles_uv.reshape(-1, 2)
+        else:
+            np_angles_uv = []
+
+        return all_coords_r, indices_r, np_angles_uv, angles_3d
 
 
 class TrimDrawer:
@@ -927,8 +1043,10 @@ class Drawer2D:
     def update_drawer_data(cls):
         drawers = []
         pref = prefs()
-        if pref.overlay_2d_show_uv_stretch:
+        if pref.overlay_2d_show_uv_stretch == "AREA":
             drawers.append(DrawCallStretchArea2D)
+        elif pref.overlay_2d_show_uv_stretch == "ANGLE":
+            drawers.append(DrawCallStretchAngle2D)
 
         if pref.overlay_2d_show_uv_constraints:
             drawers.append(DrawCallConstraints2D)
@@ -992,7 +1110,7 @@ class Drawer2D:
                     del draw_objects[draw_obj_key]
 
         # Update `total_stretch_area_ratio`.
-        if prefs().overlay_2d_show_uv_stretch:
+        if prefs().overlay_2d_show_uv_stretch == "AREA":
             global_total_uv_face_areas = 0.0
             global_total_3d_face_areas = 0.0
 

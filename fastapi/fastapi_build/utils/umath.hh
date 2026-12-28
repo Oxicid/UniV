@@ -23,6 +23,11 @@ inline float angle(float2 &a, float2 &b)
   return angle_v2v2((float *)(&a), (float *)(&b));
 }
 
+inline float angle(const float3 &a, const float3 &b)
+{
+  return angle_v3v3((float *)(&a), (float *)(&b));
+}
+
 inline float angle_signed(float2 &a, float2 &b)
 {
   return angle_signed_v2v2((float *)(&a), (float *)(&b));

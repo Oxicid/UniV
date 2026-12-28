@@ -23,6 +23,7 @@ POLYLINE_FLAT_COLOR_3D = None
 FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = None
 
 STRETCH_AREA_UV = None
+STRETCH_ANGLE_UV = None
 
 POLYLINE_UNIFORM_COLOR_2D = None  # Edge Shader with width support
 POLYLINE_UNIFORM_COLOR_3D = None  # DEPRECATE (used for 3.4 and less version)
@@ -43,6 +44,40 @@ blend_set_none = lambda: gpu.state.blend_set("NONE")
 depth_test_set_less = lambda: gpu.state.depth_test_set("LESS")
 depth_test_set_none = lambda: gpu.state.depth_test_set("NONE")
 
+constants = """
+#define M_PI 3.14159265358979323846f
+
+"""
+
+linalg = constants + """
+
+float2 angle_to_v2(float angle)
+{
+    return float2(cos(angle), sin(angle));
+}
+
+float angle_normalized_v2v2(float2 v1, float2 v2)
+{
+    v1 = normalize(v1);
+    v2 = normalize(v2);
+    return acos(dot(v1, v2));
+    /* this is the same as acos(dot_v3v3(v1, v2)), but more accurate */
+    bool q = (dot(v1, v2) >= 0.0f);
+    float2 v = (q) ? (v1 - v2) : (v1 + v2);
+    float a = 2.0f * asin(length(v) / 2.0f);
+    return M_PI;
+    return (q) ? a : M_PI - a;
+}
+  
+float inv_lerp(float a, float b, float v){
+    float ratio_range = b - a;
+    return (ratio_range != 0.0f) ? ((v - a) / ratio_range): 0.0f;
+    }
+
+float remap(float v, float i_min, float i_max, float o_min, float o_max) {
+    return mix(o_min, o_max, inv_lerp(i_min, i_max, v));}
+
+"""
 
 class Shaders:
 
@@ -169,6 +204,7 @@ class Shaders:
 
         cls.init_flat_shading_uniform_color()
         cls.init_stretch_area()
+        cls.init_stretch_angle()
 
     @staticmethod
     def create_img_shader() -> tuple[gpu.types.GPUBatch, gpu.types.GPUShader]:
@@ -309,41 +345,27 @@ class Shaders:
 
         info.fragment_out(0, "VEC4", "fragColor")
 
-        # from .. import preferences
-        extra_fn = """
-        float inv_lerp(float a, float b, float v){
-            float ratio_range = b - a;
-            return (ratio_range != 0.0f) ? ((v - a) / ratio_range): 0.0f;
-            }
-        
-        float remap(float v, float i_min, float i_max, float o_min, float o_max) {
-            return mix(o_min, o_max, inv_lerp(i_min, i_max, v));}
-        
+        from ..preferences import prefs
+        pref = prefs()
+
+        stretch_colors = (f"vec4 stretch_small = vec4{tuple(pref.overlay_2d_uv_stretch_color_small)};"
+                  f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
+                  f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
+
+        stretch_to_rgba = stretch_colors + """
         vec4 stretch_to_rgba(float ratio)
         {
-            float r = 0.0;
-            float g = 0.0;
-            float b = 0.0;
-            
             /* Interpolate three colors. */
             if (ratio < 0.5) {
-              r = mix(1.0, 0.0 - 1.0, ratio);
-              g = mix(0.0, 1.0 * 2.0, ratio);
+              return  mix(stretch_small, stretch_neutral, ratio*2.0f);
             }
             else {
-              g = mix(1.0 * 2.0, 0.0, ratio);
-              b = mix(0.0 - 1.0, 1.0, ratio);
+             return  mix(stretch_neutral, stretch_large, (ratio-0.5f)*2.0f);
             }
-
-            float alpha = abs(ratio - 0.50) * 1.5;
-            alpha = min(alpha*alpha, 0.15);
-            
-            return vec4(r, g, b, alpha);
         }
-        
         """
 
-        info.vertex_source(extra_fn + """
+        info.vertex_source(linalg + stretch_to_rgba + """
         void main() 
         {
             gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
@@ -351,17 +373,77 @@ class Shaders:
         }
         """)
 
-        info.fragment_source(extra_fn + """
+        info.fragment_source(linalg + stretch_to_rgba + """
         void main() 
         {   
             float max_tot_area_ratio = total_area_ratio * 2.0f;
             float min_tot_area_ratio = total_area_ratio - (max_tot_area_ratio - total_area_ratio);
             
             float stretch = remap(aspect, min_tot_area_ratio, max_tot_area_ratio, 0.00, 1.0);
-            fragColor = stretch_to_rgba(stretch);
+            fragColor = stretch_to_rgba(saturate(stretch));
         }
         """)
 
         global STRETCH_AREA_UV
         STRETCH_AREA_UV = gpu.shader.create_from_info(info)
 
+    @classmethod
+    def init_stretch_angle(cls):
+        vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
+        vert_out.smooth("VEC4", "color")
+
+        info = gpu.types.GPUShaderCreateInfo()
+        info.push_constant("MAT4", "viewProjectionMatrix")
+        info.push_constant("FLOAT", "aspect")
+
+        info.vertex_in(0, "VEC2", "pos")
+        info.vertex_in(1, "FLOAT", "angles_3d")
+        info.vertex_in(2, "VEC2", "angles_uv")
+        info.vertex_out(vert_out)
+
+        info.fragment_out(0, "VEC4", "fragColor")
+
+        from ..preferences import prefs
+        pref = prefs()
+
+        stretch_colors = (f"vec4 stretch_small = vec4{tuple(pref.overlay_2d_uv_stretch_color_small)};"
+                          f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
+                          f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
+
+        stretch_to_rgba = stretch_colors + """
+        vec4 stretch_to_rgba(float ratio)
+        {
+            /* Interpolate three colors. */
+            if (ratio < 0.5f) {
+              return mix(stretch_small, stretch_neutral, ratio * 2.0f);
+            }
+            else {
+             return mix(stretch_neutral, stretch_large, (ratio - 0.5f) * 2.0f);
+            }
+        }
+        """
+
+        info.vertex_source(linalg + stretch_to_rgba + """
+        void main() 
+        {
+            gl_Position = viewProjectionMatrix * vec4(pos, 0.0f, 1.0f);
+            
+            float2 v1 = angle_to_v2(angles_uv.x) * float2(aspect, 1.0f);
+            float2 v2 = angle_to_v2(angles_uv.y) * float2(aspect, 1.0f);
+            float restored_angle_uv = angle_normalized_v2v2(v1 , v2 ) / M_PI;
+
+            float stretch = restored_angle_uv - (angles_3d * (1.0f / M_PI));
+            stretch = (stretch * -2.0f) + 0.5f;
+            color = stretch_to_rgba(stretch);
+        }
+        """)
+
+        info.fragment_source("""
+        void main() 
+        {   
+            fragColor = color;
+        }
+        """)
+
+        global STRETCH_ANGLE_UV
+        STRETCH_ANGLE_UV = gpu.shader.create_from_info(info)

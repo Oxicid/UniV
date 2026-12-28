@@ -103,12 +103,18 @@ def _update_drawer_3d_enable(self, context):
     draw.Drawer3D.update_data(self, context)
 
 
+def _update_overlay_2d_uv_stretch_color(self, context):
+    from . import draw
+
+    draw.shaders.Shaders.init_stretch_area()
+    draw.shaders.Shaders.init_stretch_angle()
+    draw.Drawer2D.update_data(self, context)
+
 def _update_overlay_3d_uv_face_color(self, context):
     from . import draw
 
     draw.shaders.Shaders.init_flat_shading_uniform_color()
     draw.Drawer3D.update_data(self, context)
-
 
 def _update_trim_system(_self, _context):
     from . import draw
@@ -432,7 +438,15 @@ Some operators, can interact with trims:
     overlay_2d_show_uv_padding: BoolProperty(name="Show Padding", default=True, update=_update_drawer_2d_enable)
     overlay_2d_is_half_padding: BoolProperty(name="Half Padding", default=True, update=_update_drawer_2d_enable)
 
-    overlay_2d_show_uv_stretch: BoolProperty(name="Show Stretch", default=True, update=_update_drawer_2d_enable)
+    overlay_2d_show_uv_stretch: EnumProperty(name="Show Stretch",
+                                             default="ANGLE", items=ENUM("NONE", "AREA", "ANGLE"), update=_update_drawer_2d_enable)
+    overlay_2d_uv_stretch_color_small: FloatVectorProperty(name="Small", default=(1.0, 0.0, 0.0, 0.15),
+                                                           min=0.0, max=1.0, size=4, subtype="COLOR", update=_update_overlay_2d_uv_stretch_color)
+    overlay_2d_uv_stretch_color_neutral: FloatVectorProperty(name="Neutral", default=(0.0, 0.0, 0.0, 0.0),
+                                                             min=0.0, max=1.0, size=4, subtype="COLOR", update=_update_overlay_2d_uv_stretch_color)
+    overlay_2d_uv_stretch_color_large: FloatVectorProperty(name="Large", default=(0.0, 0.0, 1.0, 0.15),
+                                                           min=0.0, max=1.0, size=4, subtype="COLOR", update=_update_overlay_2d_uv_stretch_color)
+
 
     overlay_2d_uv_edge_h_constraints_color: FloatVectorProperty(name="H-Constr", default=(0.85, 1.0, 0.0, 0.15),
         min=0.0, max=1.0, size=4, subtype="COLOR"
