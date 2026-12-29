@@ -94,6 +94,9 @@ def update_panel(_self, _context):
 def _update_drawer_2d_enable(self, context):
     from . import draw
 
+    if self.overlay_2d_show_uv_stretch != "NONE":
+        if context.area.ui_type == "UV":
+            context.space_data.uv_editor.show_stretch = False
     draw.Drawer2D.update_data(self, context)
 
 
@@ -439,7 +442,7 @@ Some operators, can interact with trims:
     overlay_2d_is_half_padding: BoolProperty(name="Half Padding", default=True, update=_update_drawer_2d_enable)
 
     overlay_2d_show_uv_stretch: EnumProperty(name="Show Stretch",
-                                             default="ANGLE", items=ENUM("NONE", "AREA", "ANGLE"), update=_update_drawer_2d_enable)
+                                             default="AREA", items=ENUM("NONE", "AREA", "ANGLE"), update=_update_drawer_2d_enable)
     overlay_2d_uv_stretch_color_small: FloatVectorProperty(name="Small", default=(1.0, 0.0, 0.0, 0.15),
                                                            min=0.0, max=1.0, size=4, subtype="COLOR", update=_update_overlay_2d_uv_stretch_color)
     overlay_2d_uv_stretch_color_neutral: FloatVectorProperty(name="Neutral", default=(0.0, 0.0, 0.0, 0.0),

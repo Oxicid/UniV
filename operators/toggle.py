@@ -726,7 +726,7 @@ class UNIV_OT_StretchUVToggle(Operator):
 
     def execute(self, context):
         active_area = context.area
-        if active_area.type == "IMAGE_EDITOR" and active_area.ui_type != "UV":
+        if active_area.ui_type != "UV":
             self.report({"WARNING"}, "Active area must be UV type")
             return {"CANCELLED"}
 
@@ -735,17 +735,24 @@ class UNIV_OT_StretchUVToggle(Operator):
 
         if not self.swap:
             STRETCH_SPACE_DATA = None
-
-        uv_editor = context.space_data.uv_editor
-        if self.swap:
+            STRETCH_SPACE_DATA = context.space_data
+            bpy.app.timers.register(self.register_, first_interval=0.22)
+        else:
+            uv_editor = context.space_data.uv_editor
             global LAST_STRETCH_TIME
             LAST_STRETCH_TIME = time.perf_counter()
             uv_editor.show_stretch = True
             if not LAST_STRETCH_TYPE or LAST_STRETCH_TYPE == "ANGLE":
-                uv_editor.display_stretch_type = "AREA"
+                if utils.is_pro_version_support():
+                    prefs().overlay_2d_show_uv_stretch = "AREA"
+                else:
+                    uv_editor.display_stretch_type = "AREA"
                 LAST_STRETCH_TYPE = "AREA"
             else:
-                uv_editor.display_stretch_type = "ANGLE"
+                if utils.is_pro_version_support():
+                    prefs().overlay_2d_show_uv_stretch = "ANGLE"
+                else:
+                    uv_editor.display_stretch_type = "ANGLE"
                 LAST_STRETCH_TYPE = "ANGLE"
 
             umeshes = UMeshes.calc_with_no_uv(verify_uv=False)
@@ -756,11 +763,9 @@ class UNIV_OT_StretchUVToggle(Operator):
             if count_non_default_scale:
                 txt = [f"Warning: The scale hasn`t been applied to {count_non_default_scale} objects", txt]
             from .. import draw
-
-            draw.TextDraw.draw(txt, 32)
-        else:
-            STRETCH_SPACE_DATA = context.space_data
-            bpy.app.timers.register(self.register_, first_interval=0.22)
+            if txt == "Area":
+                txt = "  " + txt
+            draw.TextDraw.draw(txt, 64)
 
         return {"FINISHED"}
 
@@ -770,7 +775,7 @@ class UNIV_OT_StretchUVToggle(Operator):
         global STRETCH_SPACE_DATA
         global LAST_STRETCH_TIME
 
-        if isinstance(STRETCH_SPACE_DATA, type(None)):
+        if STRETCH_SPACE_DATA is None:
             return None
 
         delta = time.perf_counter() - LAST_STRETCH_TIME
@@ -778,17 +783,32 @@ class UNIV_OT_StretchUVToggle(Operator):
             STRETCH_SPACE_DATA = None
             return None
 
-        uv_editor = STRETCH_SPACE_DATA.uv_editor
-        if uv_editor.show_stretch:
-            uv_editor.show_stretch = False
-            LAST_STRETCH_TYPE = uv_editor.display_stretch_type
-            return None
 
-        uv_editor.show_stretch = True
-        if not LAST_STRETCH_TYPE:
-            LAST_STRETCH_TYPE = "ANGLE"
+        if utils.is_pro_version_support():
+            # Disable.
+            if prefs().overlay_2d_show_uv_stretch != "NONE":
+                LAST_STRETCH_TYPE = prefs().overlay_2d_show_uv_stretch
+                prefs().overlay_2d_show_uv_stretch = "NONE"
+                return None
 
-        uv_editor.display_stretch_type = LAST_STRETCH_TYPE
+            if not LAST_STRETCH_TYPE:
+                LAST_STRETCH_TYPE = "ANGLE"
+            # Swap.
+            prefs().overlay_2d_show_uv_stretch = LAST_STRETCH_TYPE
+
+        else:
+            # Disable.
+            uv_editor = STRETCH_SPACE_DATA.uv_editor
+            if uv_editor.show_stretch:
+                LAST_STRETCH_TYPE = uv_editor.display_stretch_type
+                uv_editor.show_stretch = False
+                return None
+
+            uv_editor.show_stretch = True
+            if not LAST_STRETCH_TYPE:
+                LAST_STRETCH_TYPE = "ANGLE"
+            # Swap.
+            uv_editor.display_stretch_type = LAST_STRETCH_TYPE
 
         umeshes = UMeshes.calc_with_no_uv(verify_uv=False)
         count_non_default_scale = sum(bool(umesh.check_uniform_scale()) for umesh in umeshes)
@@ -796,11 +816,13 @@ class UNIV_OT_StretchUVToggle(Operator):
 
         txt = LAST_STRETCH_TYPE.capitalize()
         if count_non_default_scale:
-            txt = [f"Warning: The scale hasn`t been applied to {count_non_default_scale} objects", txt]
+            txt = [f"Warning: The scale hasn`t been applied to {count_non_default_scale!r} objects", txt]
 
         from .. import draw
 
-        draw.TextDraw.draw(txt, 32)
+        if txt == "Area":
+            txt = "  " + txt
+        draw.TextDraw.draw(txt, 64)
 
         STRETCH_SPACE_DATA = None
         return None
