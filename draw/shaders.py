@@ -24,6 +24,7 @@ FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = None
 
 STRETCH_AREA_UV = None
 STRETCH_ANGLE_UV = None
+FLIPPED_FACE_UV = None
 
 POLYLINE_UNIFORM_COLOR_2D = None  # Edge Shader with width support
 POLYLINE_UNIFORM_COLOR_3D = None  # DEPRECATE (used for 3.4 and less version)
@@ -77,7 +78,39 @@ float inv_lerp(float a, float b, float v){
 float remap(float v, float i_min, float i_max, float o_min, float o_max) {
     return mix(o_min, o_max, inv_lerp(i_min, i_max, v));}
 
+
+vec4 mix3(vec4 a, vec4 b,vec4 c, float ratio)
+{
+    /* Interpolate three colors. */
+    if (ratio < 0.5f) {
+      return mix(a, b, ratio * 2.0f);
+    }
+    else {
+     return mix(b, c, (ratio - 0.5f) * 2.0f);
+    }
+}
+        
 """
+def dots_pattern(scale=0.15, radius=0.25):
+    defines = f"#define dots_scale {scale} \n#define dots_radius {radius}\n"
+    return defines + """
+        float dots_pattern(vec2 uv, float opacity)
+        {
+            uv *= dots_scale; 
+            uv.x = uv.x - (uv.y * 0.333);
+            uv = fract(uv) * 2.0 - 1.0;
+            uv.x = uv.x + (uv.y * 0.333);
+
+            float grad = fract(length(uv) * dots_radius);
+            float alpha = min(grad, dots_radius/1.5);
+            return mix(0.0, alpha, opacity);
+        }
+        """
+
+def add_color_defs_vec4(rgba, color_var_name="color"):
+    r, g, b, a = rgba
+    return f"\nconst vec4 {color_var_name} = vec4({r:.6f}, {g:.6f}, {b:.6f}, {a:.6f});\n"
+
 
 class Shaders:
 
@@ -205,6 +238,7 @@ class Shaders:
         cls.init_flat_shading_uniform_color()
         cls.init_stretch_area()
         cls.init_stretch_angle()
+        cls.init_flipped_face()
 
     @staticmethod
     def create_img_shader() -> tuple[gpu.types.GPUBatch, gpu.types.GPUShader]:
@@ -276,27 +310,9 @@ class Shaders:
 
         from .. import preferences
 
-        r, g, b, a = preferences.univ_settings().overlay_3d_uv_face_color
-        color_glsl_constant = f"\nconst vec4 color = vec4({r:.6f}, {g:.6f}, {b:.6f}, {a:.6f});\n\n"
+        defs = add_color_defs_vec4(preferences.prefs().overlay_3d_uv_face_color) + dots_pattern()
 
-        dither_functions = color_glsl_constant + """
-        #define scale 0.15
-        #define radius 0.25
-        
-        float dots_pattern(vec2 uv)
-        {
-            uv *= scale; 
-            uv.x = uv.x - (uv.y * 0.333);
-            uv = fract(uv) * 2.0 - 1.0;
-            uv.x = uv.x + (uv.y * 0.333);
-        
-            float grad = fract(length(uv) * radius);
-            float alpha = min(grad, radius/1.5);
-            return mix(0.0, alpha, color.a);
-        }
-        """
-
-        shader_info.vertex_source(dither_functions+ """
+        shader_info.vertex_source("""
         void main()
         {
             vec4 clip_ = mvp * vec4(pos, 1.0);
@@ -307,7 +323,7 @@ class Shaders:
         }
         """)
 
-        shader_info.fragment_source(dither_functions + """
+        shader_info.fragment_source(defs + """
         void main()
         {
             vec3 n = normalize(cross(dFdx(fpos), dFdy(fpos)));
@@ -320,9 +336,9 @@ class Shaders:
             vec3 shaded = color.rgb * lambert_light;
 
             if (gl_FrontFacing) {
-                 fragColor = vec4(shaded, dots_pattern(gl_FragCoord.xy));
+                 fragColor = vec4(shaded, dots_pattern(gl_FragCoord.xy, color.a));
             } else {
-                 fragColor = vec4(shaded * 0.6, dots_pattern(gl_FragCoord.xy));
+                 fragColor = vec4(shaded * 0.6, dots_pattern(gl_FragCoord.xy, color.a));
             }
         }
         """)
@@ -331,16 +347,52 @@ class Shaders:
         FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = gpu.shader.create_from_info(shader_info)
 
     @classmethod
+    def init_flipped_face(cls):
+        vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
+
+        info = gpu.types.GPUShaderCreateInfo()
+        info.push_constant("MAT4", "viewProjectionMatrix")
+
+        info.vertex_in(0, "VEC2", "pos")
+        info.vertex_out(vert_out)
+
+        info.fragment_out(0, "VEC4", "fragColor")
+
+        from ..preferences import prefs
+        pref = prefs()
+
+        info.vertex_source("""
+        void main() 
+        {
+            gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
+        }
+        """)
+
+
+        defs = add_color_defs_vec4(pref.overlay_2d_uv_flipped_face_color, color_var_name="flipped_face_color")
+        mult = 1.25
+        info.fragment_source(defs + dots_pattern(scale=0.1 * mult, radius=0.5 * mult) + """
+        void main() 
+        {   
+             float opacity = (1.0-dots_pattern(gl_FragCoord.xy, 1)) * flipped_face_color.a;
+             fragColor = flipped_face_color * ((opacity * opacity) * 2.2);
+        }
+        """)
+
+        global FLIPPED_FACE_UV
+        FLIPPED_FACE_UV = gpu.shader.create_from_info(info)
+
+    @classmethod
     def init_stretch_area(cls):
         vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
-        vert_out.flat("FLOAT", "aspect")
+        vert_out.flat("VEC4", "stretch_color")
 
         info = gpu.types.GPUShaderCreateInfo()
         info.push_constant("MAT4", "viewProjectionMatrix")
         info.push_constant("FLOAT", "total_area_ratio")
 
         info.vertex_in(0, "VEC2", "pos")
-        info.vertex_in(1, "FLOAT", "input_aspect_ratio")
+        info.vertex_in(1, "FLOAT", "area_aspect_ratio")
         info.vertex_out(vert_out)
 
         info.fragment_out(0, "VEC4", "fragColor")
@@ -352,37 +404,42 @@ class Shaders:
                   f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
                   f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
 
-        stretch_to_rgba = stretch_colors + """
-        vec4 stretch_to_rgba(float ratio)
-        {
-            /* Interpolate three colors. */
-            if (ratio < 0.5) {
-              return  mix(stretch_small, stretch_neutral, ratio*2.0f);
-            }
-            else {
-             return  mix(stretch_neutral, stretch_large, (ratio-0.5f)*2.0f);
-            }
-        }
-        """
 
-        info.vertex_source(linalg + stretch_to_rgba + """
+        info.vertex_source(linalg + stretch_colors + """
         void main() 
         {
             gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
-            aspect = input_aspect_ratio;
-        }
-        """)
-
-        info.fragment_source(linalg + stretch_to_rgba + """
-        void main() 
-        {   
+            
             float max_tot_area_ratio = total_area_ratio * 2.0f;
             float min_tot_area_ratio = total_area_ratio - (max_tot_area_ratio - total_area_ratio);
             
-            float stretch = remap(aspect, min_tot_area_ratio, max_tot_area_ratio, 0.00, 1.0);
-            fragColor = stretch_to_rgba(saturate(stretch));
+            float stretch = remap(area_aspect_ratio, min_tot_area_ratio, max_tot_area_ratio, 0.00, 1.0);
+            stretch_color = mix3(stretch_small, stretch_neutral, stretch_large, saturate(stretch));
         }
         """)
+
+        if pref.overlay_2d_show_uv_flipped_face:
+            defs = add_color_defs_vec4(pref.overlay_2d_uv_flipped_face_color, color_var_name="flipped_face_color")
+
+            mult = 1.25
+            info.fragment_source(defs + dots_pattern(scale=0.1 * mult, radius=0.5 * mult) + """
+            void main() 
+            {   
+                if (gl_FrontFacing) {
+                     fragColor = stretch_color;
+                } else {
+                     float opacity = (1.0-dots_pattern(gl_FragCoord.xy, 1)) * flipped_face_color.a;
+                     fragColor = mix(stretch_color, flipped_face_color, (opacity * opacity) * 2.2);
+                }    
+            }
+            """)
+        else:
+            info.fragment_source("""
+            void main() 
+            {   
+                fragColor = stretch_color;
+            }
+            """)
 
         global STRETCH_AREA_UV
         STRETCH_AREA_UV = gpu.shader.create_from_info(info)
@@ -390,7 +447,7 @@ class Shaders:
     @classmethod
     def init_stretch_angle(cls):
         vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
-        vert_out.smooth("VEC4", "color")
+        vert_out.smooth("VEC4", "stretch_color")
 
         info = gpu.types.GPUShaderCreateInfo()
         info.push_constant("MAT4", "viewProjectionMatrix")
@@ -410,20 +467,8 @@ class Shaders:
                           f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
                           f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
 
-        stretch_to_rgba = stretch_colors + """
-        vec4 stretch_to_rgba(float ratio)
-        {
-            /* Interpolate three colors. */
-            if (ratio < 0.5f) {
-              return mix(stretch_small, stretch_neutral, ratio * 2.0f);
-            }
-            else {
-             return mix(stretch_neutral, stretch_large, (ratio - 0.5f) * 2.0f);
-            }
-        }
-        """
 
-        info.vertex_source(linalg + stretch_to_rgba + """
+        info.vertex_source(linalg + stretch_colors + """
         void main() 
         {
             gl_Position = viewProjectionMatrix * vec4(pos, 0.0f, 1.0f);
@@ -434,16 +479,32 @@ class Shaders:
 
             float stretch = restored_angle_uv - (angles_3d * (1.0f / M_PI));
             stretch = (stretch * -2.0f) + 0.5f;
-            color = stretch_to_rgba(stretch);
+            stretch_color = mix3(stretch_small, stretch_neutral, stretch_large, stretch);
         }
         """)
 
-        info.fragment_source("""
-        void main() 
-        {   
-            fragColor = color;
-        }
-        """)
+        if pref.overlay_2d_show_uv_flipped_face:
+            defs = add_color_defs_vec4(pref.overlay_2d_uv_flipped_face_color, color_var_name="flipped_face_color")
+
+            mult = 1.25
+            info.fragment_source(defs + dots_pattern(scale=0.1 * mult, radius=0.5 * mult) + """
+            void main() 
+            {   
+                if (gl_FrontFacing) {
+                     fragColor = stretch_color;
+                } else {
+                     float opacity = (1.0-dots_pattern(gl_FragCoord.xy, 1)) * flipped_face_color.a;
+                     fragColor = mix(stretch_color, flipped_face_color, (opacity * opacity) * 2.2);
+                }    
+            }
+            """)
+        else:
+            info.fragment_source("""
+            void main() 
+            {   
+                fragColor = stretch_color;
+            }
+            """)
 
         global STRETCH_ANGLE_UV
         STRETCH_ANGLE_UV = gpu.shader.create_from_info(info)

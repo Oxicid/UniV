@@ -755,19 +755,25 @@ class UNIV_OT_StretchUVToggle(Operator):
                     uv_editor.display_stretch_type = "ANGLE"
                 LAST_STRETCH_TYPE = "ANGLE"
 
-            umeshes = UMeshes.calc_with_no_uv(verify_uv=False)
-            count_non_default_scale = sum(bool(umesh.check_uniform_scale()) for umesh in umeshes)
-            umeshes.free()
-
-            txt = LAST_STRETCH_TYPE.capitalize()
-            if count_non_default_scale:
-                txt = [f"Warning: The scale hasn`t been applied to {count_non_default_scale} objects", txt]
-            from .. import draw
-            if txt == "Area":
-                txt = "  " + txt
-            draw.TextDraw.draw(txt, 64)
+            self.draw_txt()
 
         return {"FINISHED"}
+
+    @classmethod
+    def draw_txt(cls):
+        umeshes = UMeshes.calc_with_no_uv(verify_uv=False)
+        count_non_default_scale = sum(bool(umesh.check_uniform_scale()) for umesh in umeshes)
+        umeshes.free()
+
+        txt = LAST_STRETCH_TYPE.capitalize()
+        txt += " ∡" if LAST_STRETCH_TYPE == "AREA" else " ▩"
+
+        from .. import draw
+        if count_non_default_scale:
+            txt = [f"Warning !", "The scale hasn`t been", f"applied to {count_non_default_scale} objects", txt]
+            draw.TextDraw.draw(txt, 32)
+        else:
+            draw.TextDraw.draw(txt, 64)
 
     @staticmethod
     def register_():
@@ -810,19 +816,7 @@ class UNIV_OT_StretchUVToggle(Operator):
             # Swap.
             uv_editor.display_stretch_type = LAST_STRETCH_TYPE
 
-        umeshes = UMeshes.calc_with_no_uv(verify_uv=False)
-        count_non_default_scale = sum(bool(umesh.check_uniform_scale()) for umesh in umeshes)
-        umeshes.free()
-
-        txt = LAST_STRETCH_TYPE.capitalize()
-        if count_non_default_scale:
-            txt = [f"Warning: The scale hasn`t been applied to {count_non_default_scale!r} objects", txt]
-
-        from .. import draw
-
-        if txt == "Area":
-            txt = "  " + txt
-        draw.TextDraw.draw(txt, 64)
+        UNIV_OT_StretchUVToggle.draw_txt()
 
         STRETCH_SPACE_DATA = None
         return None

@@ -44,7 +44,7 @@ class DrawerNonSyncSelect3D:
 
         if self.batch_faces:
             gpu.state.depth_test_set("ALWAYS" if univ_settings().overlay_toggle_xray else "LESS")  # Enable deps-test.
-            gpu.state.depth_mask_set(True)  # write in depth-buffer
+            gpu.state.depth_mask_set(True)  # Write in depth-buffer.
 
             self.tris_shader.bind()
             rv3d = bpy.context.region_data
@@ -59,7 +59,7 @@ class DrawerNonSyncSelect3D:
 
             self.batch_faces.draw(self.tris_shader)
 
-            gpu.state.depth_test_set("ALWAYS")  # enable deps-test
+            gpu.state.depth_test_set("ALWAYS")  # Enable deps-test
             gpu.state.depth_mask_set(True)
 
         if self.batch_points:
@@ -422,21 +422,20 @@ class DrawCallConstraints2D:
 
 class DrawCallFlipped2D:
     def __init__(self, batch: gpu.types.GPUBatch):
-        self.shader = shaders.UNIFORM_COLOR_2D
+        self.shader = shaders.FLIPPED_FACE_UV
         # NOTE: The original `color` block is referenced directly,
         #  so color changes are reflected automatically without requiring an explicit `update` call.
-        self.color = prefs().overlay_2d_uv_flipped_face_color
         self.batch = batch
 
     def __call__(self):
         shaders.blend_set_alpha()
-        shaders.depth_test_set_less()
+        # shaders.depth_test_set_less()
 
         self.shader.bind()
-        self.shader.uniform_float("color", self.color)
+        self.shader.uniform_float("viewProjectionMatrix", gpu.matrix.get_projection_matrix())
         self.batch.draw(self.shader)
 
-        shaders.depth_test_set_none()
+        # shaders.depth_test_set_none()
         shaders.blend_set_none()
 
     @classmethod
@@ -454,7 +453,7 @@ class DrawCallFlipped2D:
         if not len(tris):
             return None
 
-        batch_tris = batch_for_shader(shaders.UNIFORM_COLOR_2D, "TRIS", {"pos": tris})
+        batch_tris = batch_for_shader(shaders.FLIPPED_FACE_UV, "TRIS", {"pos": tris})
         return cls(batch_tris)
 
     @staticmethod
@@ -559,19 +558,19 @@ class DrawCallStretchArea2D:
     def init(cls, umesh: UMesh) -> "DrawCallStretchArea2D | None":
         if fastapi.FastAPI.lib:
             try:
-                vertices, indices, aspect_ratio, total_3d_area, total_uv_area = fastapi.ExtractData.extract_data_stretch_area_2d(umesh)  # fmt: skip
+                vertices, indices, area_aspect_ratio, total_3d_area, total_uv_area = fastapi.ExtractData.extract_data_stretch_area_2d(umesh)  # fmt: skip
             except OSError:
                 # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
                 #  This needs to be fixed, or a custom arena implementation should be created.
-                vertices, indices, aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
+                vertices, indices, area_aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
         else:
-            vertices, indices, aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
+            vertices, indices, area_aspect_ratio, total_3d_area, total_uv_area = cls.extract_data(umesh)
 
         if not len(vertices):
             return None
 
         shader = shaders.STRETCH_AREA_UV
-        batch_tris = batch_for_shader(shader, 'TRIS', {"pos": vertices, "input_aspect_ratio": aspect_ratio}, indices=indices)
+        batch_tris = batch_for_shader(shader, 'TRIS', {"pos": vertices, "area_aspect_ratio": area_aspect_ratio}, indices=indices)
 
         return cls(batch_tris, total_3d_area, total_uv_area)
 
@@ -1047,15 +1046,16 @@ class Drawer2D:
             drawers.append(DrawCallStretchArea2D)
         elif pref.overlay_2d_show_uv_stretch == "ANGLE":
             drawers.append(DrawCallStretchAngle2D)
+        else:
+            if pref.overlay_2d_show_uv_flipped_face:
+                drawers.append(DrawCallFlipped2D)
+
 
         if pref.overlay_2d_show_uv_constraints:
             drawers.append(DrawCallConstraints2D)
 
         if pref.overlay_2d_show_uv_edge_seam:
             drawers.append(DrawCallSeams2D)
-
-        if pref.overlay_2d_show_uv_flipped_face:
-            drawers.append(DrawCallFlipped2D)
 
         if pref.overlay_2d_show_uv_padding:
             drawers.append(DrawCallPadding2D)

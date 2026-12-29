@@ -677,6 +677,12 @@ class UNIV_PT_GlobalSettings(Panel):
                 col.separator()
 
                 row = col.row(align=True)
+                row.prop(pref, "overlay_2d_show_uv_flipped_face", text="")
+                row.prop(pref, "overlay_2d_uv_flipped_face_color")
+
+                col.separator()
+
+                row = col.row(align=True)
                 row.prop(pref, "overlay_2d_show_uv_edge_seam", text="")
                 row.prop(pref, "overlay_2d_uv_edge_seam_color")
 
@@ -694,9 +700,7 @@ class UNIV_PT_GlobalSettings(Panel):
 
                 col.separator()
 
-                row = col.row(align=True)
-                row.prop(pref, "overlay_2d_show_uv_flipped_face", text="")
-                row.prop(pref, "overlay_2d_uv_flipped_face_color")
+
 
                 row = col.row(align=True)
                 row.active = pref.overlay_2d_show_uv_padding

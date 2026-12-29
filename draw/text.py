@@ -27,7 +27,7 @@ class TextDraw:
     def draw(cls, text: str | list[str], size=16):
         cls.start_time = time()
         cls.size = size
-        cls._text_precessing(text)
+        cls._text_preprocessing(text)
 
         if cls.target_area == "UV":
             sima_or_view3d = bpy.types.SpaceImageEditor
@@ -99,14 +99,14 @@ class TextDraw:
         gpu.state.blend_set("NONE")
 
     @classmethod
-    def _text_precessing(cls, text):
+    def _text_preprocessing(cls, text):
         font_id = 0
         utils.blf_size(font_id, cls.size)
 
         text = [text] if isinstance(text, str) else text
-        text_x_size, char_y_size = blf.dimensions(font_id, "T")
+        char_y_size = blf.dimensions(font_id, "T")[1]
         pad_x = 40
-        cls.width = max(len(line) for line in text) * text_x_size + pad_x
+        cls.width = max(blf.dimensions(font_id, line)[0] for line in text) + pad_x
 
         pad_y = 20
         cls.height = pad_y * (len(text) - 1) + char_y_size * len(text) + pad_y
