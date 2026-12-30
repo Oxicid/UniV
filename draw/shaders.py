@@ -336,10 +336,12 @@ class Shaders:
             float lambert_light = max(dot(n, light_dir_), 0.3);
             vec3 shaded = color.rgb * lambert_light;
 
+            float alpha = (0.5f - (dots_pattern(gl_FragCoord.xy, 2.0f))) * color.a;
+            
             if (gl_FrontFacing) {
-                 fragColor = vec4(shaded, dots_pattern(gl_FragCoord.xy, color.a));
+                 fragColor = vec4(shaded, alpha);
             } else {
-                 fragColor = vec4(shaded * 0.6, dots_pattern(gl_FragCoord.xy, color.a));
+                 fragColor = vec4(shaded * 0.6, alpha + 0.1f);
             }
         }
         """)

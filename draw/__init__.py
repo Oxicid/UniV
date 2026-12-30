@@ -115,8 +115,9 @@ class DrawerNonSyncSelect3D:
             lines_shader = shaders.POLYLINE_UNIFORM_COLOR_3D
             lines_batch = batch_for_shader(lines_shader, "LINES", {"pos": lines_})
         if len(tris):
-            tris_shader = shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
-            tris_batch = batch_for_shader(tris_shader, "TRIS", {"pos": tris})
+            if prefs().overlay_3d_uv_face_color[3] >= 0.01:
+                tris_shader = shaders.FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
+                tris_batch = batch_for_shader(tris_shader, "TRIS", {"pos": tris})
 
         if any((verts_batch, lines_batch, tris_batch)):
             return cls(verts_batch, lines_batch, tris_batch, umesh.obj.matrix_world.copy())
