@@ -2031,22 +2031,6 @@ class CustomData(StructBase):
 
         return -1
 
-    if bpy.app.version < (5, 0, 0):
-        def get_pin_and_select_offsets(self, uv_name: str):
-            CD_PROP_BOOL = 50
-            es_offset = -1
-
-            pin_offset = self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii"))
-            vs_offset = self.get_named_layer_index(CD_PROP_BOOL, f".vs.{uv_name}".encode("ascii"))
-
-            if bpy.app.version >= (3, 2, 0):
-                es_offset = self.get_named_layer_index(CD_PROP_BOOL, f".es.{uv_name}".encode("ascii"))
-            return pin_offset, vs_offset, es_offset
-    else:
-        def get_pin_and_select_offsets(self, uv_name: str):
-            CD_PROP_BOOL = 50
-            return self.get_named_layer_index(CD_PROP_BOOL, f".pn.{uv_name}".encode("ascii")), -1, -1
-
     def ensure_py_faces_and_get_offset(self, umesh):
         f = next(iter(umesh.bm.faces), None)  # For calling `BM_data_layer_add(bm, &bm->pdata, CD_BM_ELEM_PYPTR)`, if missed.
         layer_idx = self.get_active_layer_index(CD_BM_ELEM_PYPTR)
@@ -2149,47 +2133,6 @@ class BPy_BMLayerItem(StructBase):
     type: c_int  # customdata type - CD_XXX
     index: c_int  # index of this layer type
 
-    if bpy.app.version >= (3, 5, 0):
-
-        @classmethod
-        def get_uv_offset(cls, uv):
-            CD_PROP_FLOAT2 = 49
-            py_btype_uv_layer = BPy_BMLayerItem.get_fields_from_pyobj(uv)
-            n = py_btype_uv_layer.index
-            assert n >= 0  # noqa
-
-            custom_data: CustomData = py_btype_uv_layer.bm.contents.ldata
-            i = custom_data.typemap[CD_PROP_FLOAT2]
-
-            if i != -1:
-                # If the value of n goes past the block of layers of the correct type, return -1.
-                if (i + n) < custom_data.totlayer:
-                    layer = custom_data.layers[i + n]
-                    if layer.type == CD_PROP_FLOAT2:
-                        return layer.offset
-
-            # all_layers_items = [custom_data.layers[ii].name for ii in range(int(custom_data.totlayer))]
-            raise IndexError(
-                f"Not found `CD_PROP_FLOAT2` layer at {i + n} index for {uv.name!r}, "  # noqa
-                f"maybe CustomData, CustomDataLayer or BMesh fields is changed? "
-            )
-            return -1  # noqa
-
-    else:
-        # CD_MLOOPUV = 16  # TODO: Implement for oldest version.
-
-        # CustomData_get_offset
-        # https://projects.blender.org/blender/blender/src/commit/bcfdb14560e77891d674c2701a5071a7c07baba3/source/blender/blenkernel/intern/customdata.cc
-        @classmethod
-        def get_uv_offset(cls, uv):
-            py_constr_layer = cls.get_fields_from_pyobj(uv)
-
-            n = py_constr_layer.index
-            assert n >= 0, f"Given incorrect {n!r} layer index."  # noqa
-
-            custom_data: CustomData = py_constr_layer.bm.contents.ldata
-            return custom_data.get_offset(py_constr_layer.type)
-
 
 # See: Cleanup: use PyObject_HEAD for fixed-size types: https://projects.blender.org/blender/blender/pulls/155741
 class PyBMesh(StructBase):
@@ -2221,6 +2164,112 @@ class BPy_BMElem(StructBase):
     #     assert isinstance(ele, bmesh.types.BMLoop)
     #     c_py_elem = cls.get_fields_from_pyobj(ele)
 
+class BMHeader(StructBase):
+    data: c_size_t
+    index: c_int
+
+    htype: c_char
+    hflag: c_char
+    api_flag: c_char
+
+class c_BMLoop(StructBase):
+    head: BMHeader
+    v: c_void_p
+    e: c_void_p
+    f: c_void_p
+    radial_next: c_void_p
+    radial_prev: c_void_p
+    next: c_void_p
+    prev: c_void_p
+
+class BPy_BMLoopUV(StructBase):
+    if version >= (5, 2, 0):
+        pyhead: PyObject_HEAD
+    else:
+        pyhead: PyObject_VAR_HEAD
+
+    uv: c_int64
+    if version < (5,0,0):
+        uv_vert_select: c_int64
+        if version >= (3, 2, 0):
+            uv_edge_select: c_int64
+
+    pin:  c_int64
+    # noinspection PyTypeHints
+    loop: POINTER(c_BMLoop)
+
+    @staticmethod
+    def get_uv_offset(umesh):
+        f = next(iter(umesh.bm.faces), None)
+        if not f:
+            return -1
+
+        crn = f.loops[0]
+        cpy_crn = BPy_BMElem.get_fields_from_pyobj(crn)
+        c_crn = ctypes.cast(cpy_crn.ele, POINTER(c_BMLoop)).contents
+
+        crn_uv = crn[umesh.uv]
+        cpy_bm_loop_uv = BPy_BMLoopUV.get_fields_from_pyobj(crn_uv)
+
+        if crn.index != c_crn.head.index:
+            raise IndexError(f"Expected {crn.index!r} index, got {c_crn.head.index!r}")
+
+        if not cpy_bm_loop_uv.uv:
+            return -1
+
+        start_address = c_crn.head.data
+        return cpy_bm_loop_uv.uv - start_address
+
+    @staticmethod
+    def get_pin_offsets(umesh) -> int:
+        f = next(iter(umesh.bm.faces), None)
+        if not f:
+            return -1
+
+        crn = f.loops[0]
+        cpy_crn = BPy_BMElem.get_fields_from_pyobj(crn)
+        c_crn = ctypes.cast(cpy_crn.ele, POINTER(c_BMLoop)).contents
+
+        crn_uv = crn[umesh.uv]
+        cpy_bm_loop_uv = BPy_BMLoopUV.get_fields_from_pyobj(crn_uv)
+
+        if crn.index != c_crn.head.index:
+            raise IndexError(f"Expected {crn.index!r} index, got {c_crn.head.index!r}")
+
+        if not cpy_bm_loop_uv.pin:
+            return -1
+
+        start_address = c_crn.head.data
+        return cpy_bm_loop_uv.pin - start_address
+
+    if bpy.app.version < (5, 0, 0):
+        @staticmethod
+        def get_legacy_select_offsets(umesh) -> tuple[int, int]:
+            f = next(iter(umesh.bm.faces), None)
+            if not f:
+                return -1, -1
+
+            crn = f.loops[0]
+            cpy_crn = BPy_BMElem.get_fields_from_pyobj(crn)
+            c_crn = ctypes.cast(cpy_crn.ele, POINTER(c_BMLoop)).contents
+
+            crn_uv = crn[umesh.uv]
+            cpy_bm_loop_uv = BPy_BMLoopUV.get_fields_from_pyobj(crn_uv)
+
+            if crn.index != c_crn.head.index:
+                raise IndexError(f"Expected {crn.index!r} index, got {c_crn.head.index!r}")
+
+            start_address = c_crn.head.data
+            vs_offset = cpy_bm_loop_uv.uv_vert_select - start_address
+            if bpy.app.version >= (3, 2, 0):
+                return vs_offset, cpy_bm_loop_uv.uv_edge_select - start_address
+            else:
+                return vs_offset, -1
+
+    else:
+        @staticmethod
+        def get_legacy_select_offsets(umesh: "utypes.UMesh") -> tuple[int, int]:  # noqa
+            return -1, -1
 
 
 class ImBufByteBuffer(StructBase):

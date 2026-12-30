@@ -1087,13 +1087,14 @@ class Drawer2D:
             return
 
         aspect = utils.get_aspect_ratio()
+        elem_mode = utils.get_select_mode_mesh if utils.sync() else utils.get_select_mode_uv()
+
         unique_objects_with_uv = [obj for obj in bpy.context.objects_in_mode_unique_data if obj.data.uv_layers]  # fmt: skip
         for obj in unique_objects_with_uv:
             obj_id = obj.name
             if obj_id not in draw_objects:
-                umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj)
+                umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj, elem_mode=elem_mode)
                 umesh.aspect = aspect
-
                 draw_calls_seq = []
                 for drawer in cls.drawers:
                     draw_call = drawer.init(umesh)
@@ -1286,13 +1287,13 @@ class Drawer3D:
 
         global utils  # noqa
         elem_mode = utils.get_select_mode_mesh() if False else utils.get_select_mode_uv()
+
         unique_objects_with_uv = [obj for obj in bpy.context.objects_in_mode_unique_data if obj.data.uv_layers]
         for obj in unique_objects_with_uv:
             obj_id = obj.name
             if obj_id not in draw_objects:
-                umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj)
+                umesh = UMesh(bmesh.from_edit_mesh(obj.data), obj, elem_mode=elem_mode)
                 umesh.sync = False
-                umesh.elem_mode = elem_mode
 
                 draw_calls_seq = []
                 for drawer in cls.drawers:

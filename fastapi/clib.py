@@ -344,7 +344,7 @@ class FastAPI:
         bm = bmesh.new()
         bm.faces.new([bm.verts.new(co) for co in [(1,1,1), (2,2,2), (3,3,3)]])
         bm.faces.new([bm.verts.new(co) for co in [(4,4,4), (5,5,5), (6,6,6)]])
-        umesh = utypes.UMesh(bm, None, False, False)
+        umesh = utypes.UMesh(bm, None, False, False, elem_mode = "FACE")
 
         py_faces_offset, ff = umesh.c_bm_p.contents.pdata.ensure_py_faces_and_get_offset(umesh)
         assert py_faces_offset >= 0
@@ -1050,7 +1050,7 @@ class TestExtractData(unittest.TestCase):
         wire_edge[atr] = int(H, 2)
         wire_edge.seam = True
 
-        u = utypes.UMesh(bm, None, is_edit_bm=False)
+        u = utypes.UMesh(bm, None, is_edit_bm=False, elem_mode="FACE")
         u.sync = True
 
         return u, atr

@@ -3,6 +3,7 @@
 
 import bpy
 import gpu
+import textwrap
 
 VK_ENABLED = False
 
@@ -69,14 +70,15 @@ float angle_normalized_v2v2(float2 v1, float2 v2)
     return M_PI;
     return (q) ? a : M_PI - a;
 }
-  
+
 float inv_lerp(float a, float b, float v){
     float ratio_range = b - a;
     return (ratio_range != 0.0f) ? ((v - a) / ratio_range): 0.0f;
     }
 
 float remap(float v, float i_min, float i_max, float o_min, float o_max) {
-    return mix(o_min, o_max, inv_lerp(i_min, i_max, v));}
+    return mix(o_min, o_max, inv_lerp(i_min, i_max, v));
+}
 
 
 vec4 mix3(vec4 a, vec4 b,vec4 c, float ratio)
@@ -89,11 +91,11 @@ vec4 mix3(vec4 a, vec4 b,vec4 c, float ratio)
      return mix(b, c, (ratio - 0.5f) * 2.0f);
     }
 }
-        
+
 """
 def dots_pattern(scale=0.15, radius=0.25):
     defines = f"#define dots_scale {scale} \n#define dots_radius {radius}\n"
-    return defines + """
+    return defines + textwrap.dedent("""
         float dots_pattern(vec2 uv, float opacity)
         {
             uv *= dots_scale; 
@@ -105,7 +107,7 @@ def dots_pattern(scale=0.15, radius=0.25):
             float alpha = min(grad, dots_radius/1.5);
             return mix(0.0, alpha, opacity);
         }
-        """
+""")
 
 def add_color_defs_vec4(rgba, color_var_name="color"):
     r, g, b, a = rgba
@@ -271,7 +273,7 @@ class Shaders:
         vertex_shader = """
             uniform mat4 ModelViewProjectionMatrix;
             in vec3 pos;
-    
+
             void main()
             {
                 gl_Position = ModelViewProjectionMatrix * vec4(pos, 0.999);
@@ -284,11 +286,11 @@ class Shaders:
                 float r = 0.0, delta = 0.0, alpha = 0.0;
                 vec2 cxy = 2.0 * gl_PointCoord - 1.0;
                 r = dot(cxy, cxy);
-    
+
                 if (r > 1.0) {
                     discard;
                 }
-    
+
                 gl_FragColor = vec4(1.0, 1.0, 0.0, 1);
             }
         """
@@ -310,9 +312,7 @@ class Shaders:
 
         from .. import preferences
 
-        defs = add_color_defs_vec4(preferences.prefs().overlay_3d_uv_face_color) + dots_pattern()
-
-        shader_info.vertex_source("""
+        vertex_source = textwrap.dedent("""
         void main()
         {
             vec4 clip_ = mvp * vec4(pos, 1.0);
@@ -323,15 +323,16 @@ class Shaders:
         }
         """)
 
-        shader_info.fragment_source(defs + """
+        defs = dots_pattern() + add_color_defs_vec4(preferences.prefs().overlay_3d_uv_face_color)
+        fragment_source = defs + textwrap.dedent("""
         void main()
         {
             vec3 n = normalize(cross(dFdx(fpos), dFdy(fpos)));
             n = normalize(normal_matrix * n);
-            
+
             float derive_z = sqrt(1.0f - light_dir.x*light_dir.x - light_dir.y*light_dir.y);
             vec3 light_dir_ = vec3(light_dir, derive_z);
-            
+
             float lambert_light = max(dot(n, light_dir_), 0.3);
             vec3 shaded = color.rgb * lambert_light;
 
@@ -343,41 +344,44 @@ class Shaders:
         }
         """)
 
+        shader_info.vertex_source(vertex_source)
+        shader_info.fragment_source(fragment_source)
+
+
         global FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT
         FLAT_SHADING_UNIFORM_COLOR_3D_FOR_UV_FACE_SELECT = gpu.shader.create_from_info(shader_info)
 
     @classmethod
     def init_flipped_face(cls):
-        vert_out = gpu.types.GPUStageInterfaceInfo("UniV")
-
         info = gpu.types.GPUShaderCreateInfo()
         info.push_constant("MAT4", "viewProjectionMatrix")
 
         info.vertex_in(0, "VEC2", "pos")
-        info.vertex_out(vert_out)
 
         info.fragment_out(0, "VEC4", "fragColor")
 
         from ..preferences import prefs
         pref = prefs()
 
-        info.vertex_source("""
-        void main() 
-        {
+        vertex_source = textwrap.dedent("""
+        void main() {
             gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
         }
         """)
 
-
-        defs = add_color_defs_vec4(pref.overlay_2d_uv_flipped_face_color, color_var_name="flipped_face_color")
         mult = 1.25
-        info.fragment_source(defs + dots_pattern(scale=0.1 * mult, radius=0.5 * mult) + """
-        void main() 
-        {   
-             float opacity = (1.0-dots_pattern(gl_FragCoord.xy, 1)) * flipped_face_color.a;
-             fragColor = flipped_face_color * ((opacity * opacity) * 2.2);
+        fragment_source_pre = dots_pattern(scale=0.1 * mult, radius=0.5 * mult)
+        fragment_source_pre += add_color_defs_vec4(pref.overlay_2d_uv_flipped_face_color, color_var_name="flipped_face_color")
+        fragment_source = fragment_source_pre + textwrap.dedent(
+        """
+        void main() {   
+            float opacity = (1.0-dots_pattern(gl_FragCoord.xy, 1)) * flipped_face_color.a;
+            fragColor = flipped_face_color * ((opacity * opacity) * 2.2);
         }
         """)
+
+        info.vertex_source(vertex_source)
+        info.fragment_source(fragment_source)
 
         global FLIPPED_FACE_UV
         FLIPPED_FACE_UV = gpu.shader.create_from_info(info)
@@ -401,20 +405,20 @@ class Shaders:
         pref = prefs()
 
         stretch_colors = (f"vec4 stretch_small = vec4{tuple(pref.overlay_2d_uv_stretch_color_small)};"
-                  f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
-                  f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
+                          f"vec4 stretch_neutral = vec4{tuple(pref.overlay_2d_uv_stretch_color_neutral)};"
+                          f"vec4 stretch_large = vec4{tuple(pref.overlay_2d_uv_stretch_color_large)};")
 
 
         info.vertex_source(linalg + stretch_colors + """
         void main() 
         {
             gl_Position = viewProjectionMatrix * vec4(pos, .0, 1.0);
-            
+
             float max_tot_area_ratio = total_area_ratio * 2.0f;
             float min_tot_area_ratio = total_area_ratio - (max_tot_area_ratio - total_area_ratio);
-            
+
             float stretch = remap(area_aspect_ratio, min_tot_area_ratio, max_tot_area_ratio, 0.00, 1.0);
-            stretch_color = mix3(stretch_small, stretch_neutral, stretch_large, saturate(stretch));
+            stretch_color = mix3(stretch_small, stretch_neutral, stretch_large, clamp(stretch, 0.0f, 1.0f));
         }
         """)
 
@@ -472,7 +476,7 @@ class Shaders:
         void main() 
         {
             gl_Position = viewProjectionMatrix * vec4(pos, 0.0f, 1.0f);
-            
+
             float2 v1 = angle_to_v2(angles_uv.x) * float2(aspect, 1.0f);
             float2 v2 = angle_to_v2(angles_uv.y) * float2(aspect, 1.0f);
             float restored_angle_uv = angle_normalized_v2v2(v1 , v2 ) / M_PI;

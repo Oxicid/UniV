@@ -139,6 +139,8 @@ def set_select_mode_uv(mode: T_mesh_select_modes | str):
         mode = "VERTEX"
     bpy.context.scene.tool_settings.uv_select_mode = mode
 
+def get_elem_mode_by_sync(sync: bool):
+    return get_select_mode_mesh() if sync else get_select_mode_uv()
 
 def blf_size(font_id, font_size):
     if bpy.app.version >= (3, 4):

@@ -26,15 +26,13 @@ class c_UMesh(ctypes.Structure):
         def update_offsets(self, umesh):
             uv = umesh.uv
             if uv:
-                self.uv = BPy_BMLayerItem.get_uv_offset(uv)  # noqa
-                self.pinuv = umesh.c_bm_p.contents.ldata.get_pin_and_select_offsets(uv.name)[0] # noqa
+                self.uv = BPy_BMLoopUV.get_uv_offset(umesh)  # noqa
     else:
         def update_offsets(self, umesh):
             uv = umesh.uv
             if uv:
-                self._c_umesh.uv = BPy_BMLayerItem.get_uv_offset(uv)
-                pn, vs, es = umesh.c_bm_p.contents.ldata.get_pin_and_select_offsets(uv.name)
-                self.pinuv = pn  # noqa
+                self.uv = BPy_BMLoopUV.get_uv_offset(umesh)  # noqa
+                vs, es = BPy_BMLoopUV.get_legacy_select_offsets(umesh)
                 self.uv_vert_select = vs  # noqa
                 self.uv_edge_select = es  # noqa
 
@@ -51,7 +49,8 @@ class c_CrnEdgeHit(ctypes.Structure):
 
     def update_py_hit(self, py_hit, py_umesh):
         assert self.crn
-        face = py_umesh.bm.faces[self.face_idx]
+        py_umesh.ensure(face=True)
+        face = py_umesh.bm.faces[self.face_idx]  # TODO: Replace idx, with creating py object.
         crn = face.loops[self.crn_idx]
 
         py_hit.crn = crn

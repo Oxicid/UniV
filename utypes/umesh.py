@@ -21,10 +21,9 @@ USE_GENERIC_UV_SYNC = hasattr(bmesh.types.BMesh, "uv_select_sync_valid")
 
 
 class UMesh:
-    def __init__(self, bm, obj, is_edit_bm=True, verify_uv=True):
+    def __init__(self, bm, obj, is_edit_bm=True, verify_uv=True, elem_mode=None):
         self.bm: bmesh.types.BMesh = bm
         self.obj: bpy.types.Object = obj
-        self.elem_mode = utils.NoInit()
         self.uv: bmesh.types.BMLayerItem = bm.loops.layers.uv.verify() if verify_uv else None
         self.is_edit_bm: bool = is_edit_bm
 
@@ -32,6 +31,11 @@ class UMesh:
         self.update_tag: bool = True
         self.sync: bool = utils.sync()
         self._sync_invalidate: bool = False  # Need for 3D operators
+        if elem_mode:
+            self.elem_mode = elem_mode
+        else:
+            self.elem_mode = utils.get_select_mode_mesh() if utils.sync() else utils.get_select_mode_uv()
+
         self.value: float | int | utils.NoInit | None = utils.NoInit()  # Value for different purposes.
         self.other = utils.NoInit()
         self._aspect: float = 1.0
@@ -83,15 +87,15 @@ class UMesh:
 
         from .. import btypes
         if self.uv:
-            uv_offset = btypes.BPy_BMLayerItem.get_uv_offset(self.uv)
-            pn, vs, es = self.c_bm_p.contents.ldata.get_pin_and_select_offsets(self.uv.name)
+            uv_offset = btypes.BPy_BMLoopUV.get_uv_offset(self)
+            vs, es = btypes.BPy_BMLoopUV.get_legacy_select_offsets(self)
         else:
-            uv_offset = pn = vs = es = -1
+            uv_offset = vs = es = -1
 
         self._c_umesh = btypes.c_UMesh(
             self.c_bm_p,
             uv_offset,
-            pn,
+            -1,  # TODO: Remove pin offset.
             self.aspect,
             self.sync,
             self.sync_valid,
@@ -644,14 +648,19 @@ class UMesh:
 
 
 class UMeshes:
-    def __init__(self, umeshes=None, *, report=None):
+    def __init__(self, umeshes=None, *, report=None, elem_mode=None):
         if umeshes is None:
-            self._umeshes_default_meshes_getter()
+            self._umeshes_default_meshes_getter(elem_mode)
         else:
             self.umeshes: list[UMesh] = umeshes
-        self.report_obj = report
+
         self.sync: bool = utils.sync()
-        self._elem_mode: typing.Literal["VERT", "EDGE", "FACE"] = self._elem_mode_init()
+        if elem_mode:
+            self._elem_mode: typing.Literal["VERT", "EDGE", "FACE"] = elem_mode
+        else:
+            self._elem_mode: typing.Literal["VERT", "EDGE", "FACE"] = self._elem_mode_init()
+
+        self.report_obj = report
         self.is_edit_mode = bpy.context.mode == "EDIT_MESH"
 
     def report(self, info_type={"INFO"}, info="No uv for manipulate"):  # noqa
@@ -714,7 +723,7 @@ class UMeshes:
 
 
     def _elem_mode_init(self):
-        mode = utils.get_select_mode_mesh() if self.sync else utils.get_select_mode_uv()
+        mode = utils.get_elem_mode_by_sync(self.sync)
         for umesh in self.umeshes:
             umesh.elem_mode = mode
         return mode
@@ -873,15 +882,18 @@ class UMeshes:
         for umesh in self:
             umesh.free(force)
 
-    def _umeshes_default_meshes_getter(self):
+    def _umeshes_default_meshes_getter(self, elem_mode):
         """Get selected mesh objects with uv and polygons."""
+        if not elem_mode:
+            elem_mode = utils.get_elem_mode_by_sync(utils.sync())
+
         bmeshes = []
         if bpy.context.mode == "EDIT_MESH":
             for obj in bpy.context.objects_in_mode_unique_data:
                 if obj.data.uv_layers:
                     bm = bmesh.from_edit_mesh(obj.data)
                     if bm.faces:
-                        bmeshes.append(UMesh(bm, obj))
+                        bmeshes.append(UMesh(bm, obj, elem_mode=elem_mode))
         else:
             data_and_objects: defaultdict[bpy.types.Mesh, list[bpy.types.Object]] = defaultdict(list)  # fmt: skip
 
@@ -892,7 +904,7 @@ class UMeshes:
             for data, objs in data_and_objects.items():
                 bm = bmesh.new()
                 bm.from_mesh(data)
-                bmeshes.append(UMesh(bm, objs[0], False))
+                bmeshes.append(UMesh(bm, objs[0], False, elem_mode=elem_mode))
         self.umeshes = bmeshes
 
     @classmethod
@@ -902,6 +914,10 @@ class UMeshes:
         """
         visible_objects = []
         area = bpy.context.area
+
+        sync = utils.sync()
+        elem_mode = utils.get_elem_mode_by_sync(sync)
+
         if area.type == "VIEW_3D" and not area.spaces.active.local_view:
             for obj in bpy.context.view_layer.objects:
                 if obj.select_get() and not obj.visible_get():
@@ -937,32 +953,38 @@ class UMeshes:
             bm = bmesh.new()
             bm.from_mesh(data)
             obj.sort(key=lambda a: a.name)
-            bmeshes.append(UMesh(bm, obj[0], False))
-        return cls(bmeshes)
+            bmeshes.append(UMesh(bm, obj[0], False, elem_mode=elem_mode))
+        return cls(bmeshes, elem_mode=elem_mode)
 
     @classmethod
     def calc_all_objects_in_file(cls, verify_uv=True):
+        sync = utils.sync()
+        elem_mode = utils.get_elem_mode_by_sync(sync)
+
         bmeshes = []
         for obj in bpy.data.objects:
             if obj.type == "MESH":
                 if obj.mode == "EDIT":
                     bm = bmesh.from_edit_mesh(obj.data)
-                    bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv))
+                    bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv, elem_mode=elem_mode))
                 else:
                     bm = bmesh.new()
                     bm.from_mesh(obj.data)
-                    bmeshes.append(UMesh(bm, obj, False, verify_uv=verify_uv))
-        return cls(bmeshes)
+                    bmeshes.append(UMesh(bm, obj, False, verify_uv=verify_uv, elem_mode=elem_mode))
+        return cls(bmeshes, elem_mode=elem_mode)
 
     @classmethod
     def calc_with_no_uv(cls, report=None, verify_uv=True):
         """Get umeshes with/without uv but with faces"""
+        sync = utils.sync()
+        elem_mode = utils.get_elem_mode_by_sync(sync)
+
         bmeshes = []
         if bpy.context.mode == "EDIT_MESH":
             for obj in bpy.context.objects_in_mode_unique_data:
                 bm = bmesh.from_edit_mesh(obj.data)
                 if bm.faces:
-                    bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv))
+                    bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv, elem_mode=elem_mode))
         else:
             data_and_objects: defaultdict[bpy.types.Mesh, list[bpy.types.Object]] = defaultdict(list)  # fmt: skip
 
@@ -974,11 +996,14 @@ class UMeshes:
                 bm = bmesh.new()
                 bm.from_mesh(data)
                 objs.sort(key=lambda a: a.name)
-                bmeshes.append(UMesh(bm, objs[0], False, verify_uv))
-        return cls(bmeshes, report=report)
+                bmeshes.append(UMesh(bm, objs[0], False, verify_uv, elem_mode=elem_mode))
+        return cls(bmeshes, report=report, elem_mode=elem_mode)
 
     @classmethod
     def from_objects(cls, objects, report=None, verify_uv=True):
+        sync = utils.sync()
+        elem_mode = utils.get_elem_mode_by_sync(sync)
+
         bmeshes = []
         is_edit = bpy.context.mode == "EDIT_MESH"
         for obj in objects:
@@ -988,8 +1013,8 @@ class UMeshes:
                 bm = bmesh.new()
                 bm.from_mesh(obj.data)
 
-            bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv, is_edit_bm=is_edit)),
-        return cls(bmeshes, report=report)
+            bmeshes.append(UMesh(bm, obj, verify_uv=verify_uv, is_edit_bm=is_edit, elem_mode=elem_mode)),
+        return cls(bmeshes, report=report, elem_mode=elem_mode)
 
     def calc_aspect_ratio(self, from_mesh):
         if from_mesh:
@@ -1002,11 +1027,14 @@ class UMeshes:
     @classmethod
     def calc_with_no_uv_and_no_faces(cls, report=None, verify_uv=True):
         """Get unique umeshes without uv and without faces"""
+        sync = utils.sync()
+        elem_mode = utils.get_elem_mode_by_sync(sync)
+
         umeshes = []
         if bpy.context.mode == "EDIT_MESH":
             for obj in bpy.context.objects_in_mode_unique_data:
                 bm = bmesh.from_edit_mesh(obj.data)
-                umeshes.append(UMesh(bm, obj, verify_uv=verify_uv))
+                umeshes.append(UMesh(bm, obj, verify_uv=verify_uv, elem_mode=elem_mode))
         else:
             data_and_objects: defaultdict[bpy.types.Mesh, list[bpy.types.Object]] = defaultdict(
                 list
@@ -1020,8 +1048,8 @@ class UMeshes:
                 bm = bmesh.new()
                 bm.from_mesh(data)
                 objs.sort(key=lambda a: a.name)
-                umeshes.append(UMesh(bm, objs[0], False, verify_uv))
-        return cls(umeshes, report=report)
+                umeshes.append(UMesh(bm, objs[0], False, verify_uv, elem_mode=elem_mode))
+        return cls(umeshes, report=report, elem_mode=elem_mode)
 
     def filter_by_selected_mesh_verts(self):
         for umesh in reversed(self.umeshes):

@@ -766,7 +766,7 @@ class UNIV_OT_StretchUVToggle(Operator):
         umeshes.free()
 
         txt = LAST_STRETCH_TYPE.capitalize()
-        txt += " ∡" if LAST_STRETCH_TYPE == "AREA" else " ▩"
+        txt += " ▩" if LAST_STRETCH_TYPE == "AREA" else " ∡"
 
         from .. import draw
         if count_non_default_scale:
