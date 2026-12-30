@@ -104,14 +104,14 @@ class UNIV_OT_Straight(bpy.types.Operator):
             uv = isl.umesh.uv
             segment: utypes.Segment = straight_isl.segment
 
-            if segment.is_circular:
+            if segment.is_circular_NEW():
                 pivot = self.distribute_by_circle_and_get_pivot(segment)
                 straight_isl.pivot = pivot
             else:
                 segment.calc_chain_linked_corners()
 
                 # Distribute
-                card_vec = utils.vec_to_cardinal(segment.end_co - segment.start_co)
+                card_vec = segment.get_cardinal_vec()
                 start = segment.start_co
                 end = start + (card_vec * segment.length)
                 segment.distribute(start, end, True)

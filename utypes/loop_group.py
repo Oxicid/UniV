@@ -4,6 +4,7 @@
 
 import typing
 import bmesh
+import mathutils.geometry
 import numpy as np
 
 from mathutils import Vector
@@ -284,6 +285,14 @@ class _AdvCorner_Base:
         if self.invert:
             return (self.crn[uv].uv - self.crn.link_loop_prev[uv].uv).length
         return (self.crn[uv].uv - self.crn.link_loop_next[uv].uv).length
+
+    @property
+    def length_uv_with_aspect(self):
+        uv = self.umesh.uv
+        aspect = Vector((self.umesh.aspect, 1.0))
+        if self.invert:
+            return ((self.crn[uv].uv - self.crn.link_loop_prev[uv].uv) * aspect).length
+        return ((self.crn[uv].uv - self.crn.link_loop_next[uv].uv) * aspect).length
 
     @property
     def angle_from_cardinal(self):
@@ -726,7 +735,7 @@ class Segment:
     def end_vert(self):
         adv_crn = self.seg[-1]
         if adv_crn.invert:
-            return adv_crn.crn.link_loop_prev.vert  # TODO: Incorrect, need link_loop_next ???
+            return adv_crn.crn.link_loop_prev.vert
         else:
             return adv_crn.crn.link_loop_next.vert
 
@@ -760,6 +769,20 @@ class Segment:
     def is_circular(self):
         return self.start_vert == self.end_vert and self.start_co == self.end_co
 
+    def is_circular_NEW(self, *, with_seams=True):
+        if len(self.seg) <= 2:
+            return False
+
+        first_crn = self.seg[0].crn
+        adv_crn = self.seg[-1]
+        if adv_crn.invert:
+            last_crn = adv_crn.crn.link_loop_prev
+        else:
+            last_crn = adv_crn.crn.link_loop_next
+
+        get_linked = utils.get_linked_crn_fn(self.umesh, with_seam=with_seams)
+        return last_crn in get_linked(first_crn)
+
     def is_horizontal_by_bbox(self, aspect_y):
         from . import BBox
         bb = BBox.calc_bbox(adv.curr_pt for adv in self)
@@ -770,6 +793,25 @@ class Segment:
     def fix_zero_vec(seg):
         pass
 
+    def get_cardinal_vec(self):
+        dirs = {(1.0, 0.0): 0.0, (-1.0, 0.0): 0.0, (0.0, 0.0): 0.0, (0.0, 1.0): 0.0, (0.0, -1.0): 0.0}
+        for adv_crn in self:
+
+            x, y = adv_crn.vec
+            if abs(x) >= abs(y):
+                card_dir = (float(np.sign(x)), 0)
+            else:
+                card_dir = (0, float(np.sign(y)))
+            dirs[card_dir] += adv_crn.length_uv_with_aspect
+
+        max_weight = -float("inf")
+        max_card_dir = (1.0, 0.0)
+        for card_dir, weight in dirs.items():
+            if weight > max_weight:
+                max_weight = weight
+                max_card_dir = card_dir
+        return Vector(max_card_dir)
+
     def break_by_cardinal_dir(self):
         from ..utils import vec_to_cardinal
 
@@ -779,7 +821,7 @@ class Segment:
 
         break_indexes = []
         if self.is_circular:
-            prev_cardinal = vec_to_cardinal(seg[-1].vec)
+            prev_cardinal = utils.vec_to_cardinal(seg[-1].vec)
             for i in range(len(seg)):
                 curr_cardinal = vec_to_cardinal(seg[i].vec)
                 if curr_cardinal != prev_cardinal:
