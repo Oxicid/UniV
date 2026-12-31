@@ -580,7 +580,12 @@ class DrawCallStretchArea2D:
     def extract_data(cls, umesh: "utypes.UMesh"):  # noqa
         FLT_EPSILON = 1.192092896e-07
 
-        from mathutils.geometry import tessellate_polygon
+        if prefs().overlay_2d_show_uv_flipped_face:
+            polyfill_beautify_2d = utils.polyfill_beautify_2d
+        else:
+            from mathutils.geometry import tessellate_polygon
+            polyfill_beautify_2d = lambda coords_: tessellate_polygon([coords_])
+
         from ..utils import calc_signed_area_uv_from_points_unnormalized
 
         all_coords_r: list[Vector] = []
@@ -608,14 +613,13 @@ class DrawCallStretchArea2D:
             total_3d_area_r += area_3d
             total_uv_area_r += area_uv
 
-            tessellated = tessellate_polygon([coords_uv])
             if area_uv > FLT_EPSILON and area_3d > FLT_EPSILON:
                 aspect_ratio = area_uv / area_3d
             else:
                 aspect_ratio = 0.0
             aspect_ratio_r.extend([aspect_ratio, ] * coords_size)
 
-            for a, b, c in tessellated:
+            for a, b, c in polyfill_beautify_2d(coords_uv):
                 indices_r.append([a + offset, b + offset, c + offset] )
             offset += coords_size
 
@@ -666,7 +670,12 @@ class DrawCallStretchAngle2D:
 
     @classmethod
     def extract_data(cls, umesh: "utypes.UMesh"):  # noqa
-        from mathutils.geometry import tessellate_polygon
+        if prefs().overlay_2d_show_uv_flipped_face:
+            polyfill_beautify_2d = utils.polyfill_beautify_2d
+        else:
+            from mathutils.geometry import tessellate_polygon
+            polyfill_beautify_2d = lambda coords_: tessellate_polygon([coords_])
+
         all_coords_r: list[Vector] = []
         indices_r: list[list[int]] = []
 
@@ -722,7 +731,7 @@ class DrawCallStretchAngle2D:
             face_sizes.append(coords_size)  # Not included.
             coords_size = len(coords_uv)
 
-            for a, b, c in tessellate_polygon([coords_uv]):
+            for a, b, c in polyfill_beautify_2d(coords_uv):
                 indices_r.append([a + offset, b + offset, c + offset] )
             offset += coords_size
 

@@ -652,6 +652,10 @@ class FastAPI:
         lib.IslandBase_calc_iter_ex.argtypes = (POINTER(btypes.c_UMesh), c_bool, c_bool, c_int)
         lib.IslandBase_calc_iter_ex.restype = py_object
 
+        # void List_MU_Vectors_move(void *py_list, const void *py_delta)
+        lib.List_MU_Vectors_move.argtypes = (py_object, py_object)
+        lib.List_MU_Vectors_move.restype = None
+
     @classmethod
     def init_c_utils(cls):
         lib = cls.lib
@@ -674,7 +678,12 @@ class FastAPI:
         lib.CrnEdgeHit_find_nearest_crn_by_visible_faces.argtypes = (POINTER(btypes.c_CrnEdgeHit), POINTER(btypes.c_UMesh))
         lib.CrnEdgeHit_find_nearest_crn_by_visible_faces.restype = c_bool
 
-
+        # void *PyCrnEdgeHit_calc_island(void *py_crn,
+        #                                UMesh *umesh,
+        #                                bool with_seams,
+        #                                int py_faces_offset)
+        lib.PyCrnEdgeHit_calc_island.argtypes = (py_object, POINTER(btypes.c_UMesh), c_bool, c_int)
+        lib.PyCrnEdgeHit_calc_island.restype = py_object
 
 class ExtractData:
     @staticmethod

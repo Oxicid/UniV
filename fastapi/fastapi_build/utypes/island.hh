@@ -4,8 +4,16 @@
 
 #pragma once
 
+#include "BLI_vector.hh"
 #include "umesh.hh"
 #include <generator>
+
+using namespace blender;
+
+struct AdvIsland {
+  Vector<BMFace *> faces;
+  UMesh *umesh;
+};
 
 struct IslandBase {
   template<bool with_seams, bool non_manifold>

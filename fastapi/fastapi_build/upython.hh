@@ -72,7 +72,7 @@ inline void *UPy_get_type_address(void *py_obj)
   return *reinterpret_cast<void **>(reinterpret_cast<char *>(py_obj) + PyObject_ob_type_offset);
 }
 
-inline MutableSpan<void *> MutableSpan_from_PyList(void *py_list)
+inline MutableSpan<void *> PyList_to_MutableSpan(void *py_list)
 {
   assert(UPy_get_type_address(py_list) == PyList_type_address);
 

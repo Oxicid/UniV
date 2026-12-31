@@ -26,7 +26,7 @@ static bool PyAdvIsland_is_full_elem_ex(void *py_faces, UMesh *umesh)
 
   auto is_full_desel = [&]<SelectType ST>() -> bool {
     bool is_selected;
-    for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+    for (void *py_face : PyList_to_MutableSpan(py_faces)) {
       BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
 
       if constexpr (EM == BMElemMode::Face) {
@@ -94,7 +94,7 @@ static bool PyAdvIsland_is_partial_elem_select_ex(void *py_faces, UMesh *umesh)
 
   auto is_full_desel = [&]<SelectType ST>() -> bool {
     bool is_selected;
-    for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+    for (void *py_face : PyList_to_MutableSpan(py_faces)) {
       BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
 
       if constexpr (EM == BMElemMode::Face) {
@@ -175,7 +175,7 @@ bool PyAdvIsland_rotate_ex(
     rot_matrix[0][1] /= aspect;
   }
 
-  MutableSpan<void *> faces = MutableSpan_from_PyList(py_faces);
+  MutableSpan<void *> faces = PyList_to_MutableSpan(py_faces);
   int uv = umesh->uv;
 
   [[maybe_unused]] float2 diff = {};
@@ -325,7 +325,7 @@ DLL_EXPORT BBox PyAdvIsland_calc_bbox(void *py_faces, UMesh *umesh)
   int uv = umesh->uv;
   assert(!bb.is_valid());
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
     FACE_CORNERS_ITER(crn, f)
     {
@@ -346,7 +346,7 @@ DLL_EXPORT bool PyAdvIsland_move(void *py_faces, UMesh *umesh, float2 delta)
 
   int uv = umesh->uv;
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
     FACE_CORNERS_ITER(crn, f)
     {
@@ -377,7 +377,7 @@ DLL_EXPORT bool PyAdvIsland_scale(void *py_faces, UMesh *umesh, float2 scale, fl
   float2 diff = pivot - pivot * scale;
   int uv = umesh->uv;
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
     FACE_CORNERS_ITER(crn, f)
     {
@@ -396,7 +396,7 @@ DLL_EXPORT bool PyAdvIsland_scale_simple(void *py_faces, UMesh *umesh, float2 sc
 
   int uv = umesh->uv;
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
     FACE_CORNERS_ITER(crn, f)
     {
@@ -418,7 +418,7 @@ DLL_EXPORT bool PyAdvIsland_scale_with_move(
   diff += delta;
   int uv = umesh->uv;
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
     FACE_CORNERS_ITER(crn, f)
     {
@@ -431,7 +431,7 @@ DLL_EXPORT bool PyAdvIsland_scale_with_move(
 
 DLL_EXPORT bool PyAdvIsland_has_flip_with_noflip(void *py_faces, UMesh *umesh)
 {
-  MutableSpan<void *> faces = MutableSpan_from_PyList(py_faces);
+  MutableSpan<void *> faces = PyList_to_MutableSpan(py_faces);
   if (faces.size() == 0) [[unlikely]] {
     return false;
   }
@@ -453,7 +453,7 @@ DLL_EXPORT float PyAdvIsland_calc_area_uv(void *py_faces, UMesh *umesh)
   float area = 0.0;
   int uv = umesh->uv;
 
-  for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+  for (void *py_face : PyList_to_MutableSpan(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
 
     area += BM_face_calc_area_uv(f, uv);
@@ -474,7 +474,7 @@ DLL_EXPORT float PyAdvIsland_calc_area_3d(void *py_faces,
     float w;
     float area = 0.0f;
     if (areas_to_weight) {
-      MutableSpan<void *> tris = MutableSpan_from_PyList(py_tris);
+      MutableSpan<void *> tris = PyList_to_MutableSpan(py_tris);
       assert(r_weight_size == 0);
       assert(r_weight != nullptr);
       assert(tris.size() != 0 && "AdvIsland.calc_area_3d. Calculate Tris.");
@@ -505,7 +505,7 @@ DLL_EXPORT float PyAdvIsland_calc_area_3d(void *py_faces,
     else {
       float scale_matrix[3][3];
       size_to_mat3(scale_matrix, scale);
-      for (void *py_face : MutableSpan_from_PyList(py_faces)) {
+      for (void *py_face : PyList_to_MutableSpan(py_faces)) {
         BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
         if constexpr (need_scale and !is_non_anisotropic_scale) {
           area += BM_face_calc_area_with_mat3(f, scale_matrix);
@@ -538,7 +538,7 @@ DLL_EXPORT float PyAdvIsland_calc_area_3d(void *py_faces,
 
 DLL_EXPORT void PyAdvIsland_flat_3d_coords_to_numpy(void *py_tris_3d, float3 *r_array)
 {
-  MutableSpan<void *> tris_3d = MutableSpan_from_PyList(py_tris_3d);
+  MutableSpan<void *> tris_3d = PyList_to_MutableSpan(py_tris_3d);
   assert(tris_3d.size() != 0 && "AdvIsland.flat_3d_coords_to_numpy. Calculate Tris.");
 
   int i = 0;
@@ -554,7 +554,7 @@ DLL_EXPORT void PyAdvIsland_flat_3d_coords_to_numpy(void *py_tris_3d, float3 *r_
 
 DLL_EXPORT void PyAdvIsland_uv_coord_triplet_from_tris_to_numpy(void *py_tris_uv, float2 *r_array)
 {
-  MutableSpan<void *> tris_uv = MutableSpan_from_PyList(py_tris_uv);
+  MutableSpan<void *> tris_uv = PyList_to_MutableSpan(py_tris_uv);
   assert(tris_uv.size() != 0 && "AdvIsland.uv_coord_triplet_from_tris_to_numpy. Calculate Tris.");
 
   int i = 0;
@@ -610,6 +610,15 @@ DLL_EXPORT void *IslandBase_calc_iter_ex(UMesh *umesh,
     else {
       return calc_iter_ex.template operator()<false, false>();
     }
+  }
+}
+
+DLL_EXPORT void List_MU_Vectors_move(void *py_list, void *py_delta)
+{
+  float2 delta = *MU_Vector_from_py<float2>(py_delta);
+  for (void *py_vector : PyList_to_MutableSpan(py_list)) {
+    float2 *co = MU_Vector_from_py<float2>(py_vector);
+    (*co) += delta;
   }
 }
 

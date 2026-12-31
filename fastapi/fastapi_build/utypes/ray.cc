@@ -5,7 +5,12 @@
 
 #include "ray.hh"
 #include "BLI_math_geom.hh"
+#include "BLI_set.hh"
+#include "BLI_vector.hh"
 #include "bmesh.hh"
+
+#include "upython.hh"
+#include <cassert>
 
 constexpr float inf = std::numeric_limits<float>::infinity();
 
@@ -142,5 +147,28 @@ extern "C" {
 DLL_EXPORT bool CrnEdgeHit_find_nearest_crn_by_visible_faces(CrnEdgeHit *hit, UMesh *umesh)
 {
   return hit->find_nearest_crn_by_visible_faces(umesh);
+}
+
+DLL_EXPORT void *PyCrnEdgeHit_calc_island(void *py_crn,
+                                          UMesh *umesh,
+                                          bool with_seams,
+                                          int py_faces_offset)
+{
+  assert(umesh != nullptr);
+  BMesh *bm = umesh->bm;
+
+  CrnEdgeHit hit;
+  hit.crn = get_elem_from_py_elem<BMLoop>(py_crn);
+  hit.umesh = umesh;
+
+  AdvIsland isl = hit.calc_island(with_seams);
+
+  void *py_list = pyapi.List_New(isl.faces.size());
+  int64_t i = 0;
+  for (BMFace *f : isl.faces) {
+    void *py_face = UPyBMFace_CreatePyObject(bm, f, py_faces_offset);
+    pyapi.List_SetItem(py_list, i++, py_face);
+  }
+  return py_list;
 }
 }

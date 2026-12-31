@@ -155,9 +155,9 @@ def calc_selected_uv_vert_iter(umesh: "utypes.UMesh") -> "typing.Generator[BMLoo
 
         bm_id = ct.addressof(umesh.c_bm_p.contents)
         assert ct.addressof(umesh.c_umesh.bm.contents) == bm_id
-        py_faces_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
-        if py_faces_offset >= 0:
-            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_selected_uv_vert(ct.byref(umesh.c_umesh), py_faces_offset)
+        py_corners_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
+        if py_corners_offset >= 0:
+            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_selected_uv_vert(ct.byref(umesh.c_umesh), py_corners_offset)
             _incref = incref_crn.index
             assert bm_id == ct.addressof(umesh.c_bm_p.contents)
             return corners
@@ -195,9 +195,9 @@ def calc_selected_uv_edge_iter(umesh: "utypes.UMesh") -> typing.Iterable[BMLoop]
 
         bm_id = ct.addressof(umesh.c_bm_p.contents)
         assert ct.addressof(umesh.c_umesh.bm.contents) == bm_id
-        py_faces_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
-        if py_faces_offset >= 0:
-            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_selected_uv_edge(ct.byref(umesh.c_umesh), py_faces_offset)
+        py_corners_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
+        if py_corners_offset >= 0:
+            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_selected_uv_edge(ct.byref(umesh.c_umesh), py_corners_offset)
             _incref = incref_crn.index
             assert bm_id == ct.addressof(umesh.c_bm_p.contents)
             return corners
@@ -275,9 +275,9 @@ def calc_visible_uv_corners_iter(umesh: "utypes.UMesh") -> typing.Iterable[BMLoo
 
         bm_id = ct.addressof(umesh.c_bm_p.contents)
         assert ct.addressof(umesh.c_umesh.bm.contents) == bm_id
-        py_faces_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
-        if py_faces_offset >= 0:
-            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_visible_uv_corners(ct.byref(umesh.c_umesh), py_faces_offset)
+        py_corners_offset, incref_crn = umesh.c_bm_p.contents.ldata.ensure_py_corners_and_get_offset(umesh)
+        if py_corners_offset >= 0:
+            corners = fastapi.FastAPI.lib.PyUtils_get_filtered_visible_uv_corners(ct.byref(umesh.c_umesh), py_corners_offset)
             _incref = incref_crn.index
             assert bm_id == ct.addressof(umesh.c_bm_p.contents)
             return corners

@@ -30,7 +30,7 @@ DLL_EXPORT PyAPI pyapi;
 /* Test int pointers `[-6, -5, 0, 1, 256, 257]`. */
 DLL_EXPORT bool PySequence_test(void *py_list, void *py_tuple, void *expected_address[6])
 {
-  MutableSpan<void *> list = MutableSpan_from_PyList(py_list);
+  MutableSpan<void *> list = PyList_to_MutableSpan(py_list);
   MutableSpan<void *> tuple = MutableSpan_from_PyTuple(py_tuple);
   bool is_invalid = list.size() != tuple.size();
 

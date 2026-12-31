@@ -1179,7 +1179,7 @@ class UNIV_OT_Weld(utypes.RayCastAndPick, Stitch):
             trans_seg = ref_seg.calc_shared_group_for_stitch()
 
             hit.crn = shared
-            trans_isl, _ = hit.calc_island_with_seam()
+            trans_isl, _ = hit.calc_island()
             self.pick_reorient(ref_isl, trans_isl, ref_seg, trans_seg)
             hit.umesh.update()
         return
@@ -1402,7 +1402,7 @@ class UNIV_OT_Stitch(utypes.RayCastAndPick, Stitch, utils.PaddingHelper):
                 self.report({"INFO"}, "The edge was already stitched, no action was taken")
             return
 
-        ref_isl, isl_set = hit.calc_island_with_seam()
+        ref_isl, isl_set = hit.calc_island()
 
         if shared.face in isl_set:
             self.report(
@@ -1413,7 +1413,7 @@ class UNIV_OT_Stitch(utypes.RayCastAndPick, Stitch, utils.PaddingHelper):
             trans_seg = ref_seg.calc_shared_group_for_stitch()
 
             hit.crn = shared
-            trans_isl, _ = hit.calc_island_with_seam()
+            trans_isl, _ = hit.calc_island()
             self.pick_reorient(ref_isl, trans_isl, ref_seg, trans_seg, correct_flip=self.correct_flip)
             hit.umesh.update()
 

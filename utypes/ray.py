@@ -576,11 +576,19 @@ class CrnEdgeHit:
             return True
         return False
 
-    def calc_island_with_seam(self):
+    def calc_island(self, with_seams=True):
         assert self.crn, "Not found picked corner"
+        from .. import fastapi
+        if fastapi.FastAPI.lib:
+            from .. import btypes
+            py_faces_offset, incref_f = self.umesh.c_bm_p.contents.pdata.ensure_py_faces_and_get_offset(self.umesh)
+            faces: list[BMFace] = fastapi.FastAPI.lib.PyCrnEdgeHit_calc_island(
+                self.crn, fastapi.byref(self.umesh.c_umesh), with_seams, py_faces_offset)
+
+            return AdvIsland(faces, self.umesh), set(faces)
 
         faces: set[BMFace] = {self.crn.face}
-        is_boundary = utils.is_boundary_func(self.umesh)
+        is_boundary = utils.is_boundary_func(self.umesh, with_seam=with_seams)
 
         stack = []
         parts_of_island = [self.crn.face]
