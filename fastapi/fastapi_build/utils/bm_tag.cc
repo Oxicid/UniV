@@ -1,5 +1,3 @@
 /* SPDX-FileCopyrightText: 2026 Oxicid
  *
  * SPDX-License-Identifier: GPL-3.0-or-later */
-
-#include "bm_tag.hh"

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "BLI_heap.hh"
-#include "BLI_math_geom.hh"
 #include "BLI_memarena.hh"
 #include "BLI_polyfill_2d.hh"
 #include "BLI_polyfill_2d_beautify.hh"
@@ -13,12 +12,19 @@
 #include "segment.hh"
 #include "utils/umath.hh"
 
-#include <assert.h>
+#include <BLI_math_angle_types.hh>
+#include <BLI_math_constants.hh>
+#include <BLI_math_geom_c.hh>
+#include <BLI_sys_types.hh>
+#include <BLI_vector.hh>
+#include <algorithm>
+#include <bmesh_class.hh>
+#include <cassert>
 #include <generator>
+#include <intern/math_geom_inline.cc>
 #include <iostream>
-#include <numeric>
 #include <ranges>
-#include <utility>
+#include <utils/bm_tag.hh>
 
 const float ANGLE_EPS = float(math::AngleRadian::from_degree(0.5f));
 const float AREA_EPS = 0.00001;
@@ -320,11 +326,11 @@ struct Padding2D {
     };
 
     if (umesh->aspect == 1.0f) {
-      extract_data_padding_2d_ex.operator()<false>();
-      // extract_data_padding_2d_ex.operator()<true>();
+      extract_data_padding_2d_ex.template operator()<false>();
+      // extract_data_padding_2d_ex.template operator()<true>();
     }
     else {
-      extract_data_padding_2d_ex.operator()<true>();
+      extract_data_padding_2d_ex.template operator()<true>();
     }
   };
 

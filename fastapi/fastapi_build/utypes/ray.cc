@@ -5,6 +5,7 @@
 
 #include "ray.hh"
 #include "BLI_math_geom.hh"
+#include "bmesh.hh"
 
 constexpr float inf = std::numeric_limits<float>::infinity();
 
@@ -30,7 +31,7 @@ const bool CrnEdgeHit::find_nearest_crn_by_visible_faces(UMesh *umesh)
       }
 
       float2 v_prev = get_uv_co(f->l_first->prev, uv);
-      CORNERS_ITER(crn, f)
+      FACE_CORNERS_ITER(crn, f)
       {
         float2 v_curr = get_uv_co(crn, uv);
 
@@ -92,7 +93,7 @@ const bool CrnEdgeHit::find_nearest_crn_by_visible_faces(UMesh *umesh)
       }
 
       int hit_crn_idx = 0;
-      CORNERS_ITER(crn_for_idx, this->crn->f)
+      FACE_CORNERS_ITER(crn_for_idx, this->crn->f)
       {
         if (crn_for_idx == this->crn) {
           break;
@@ -115,24 +116,24 @@ const bool CrnEdgeHit::find_nearest_crn_by_visible_faces(UMesh *umesh)
   */
   auto find_nearest_idx_ex = [&]<bool idx_is_dirt>() -> bool {
     if (umesh->is_full_face_selected()) {
-      return find_nearest_ex.operator()<VisibleType::FullSelected, idx_is_dirt>();
+      return find_nearest_ex.template operator()<VisibleType::FullSelected, idx_is_dirt>();
     }
     else {
       if (umesh->sync) {
-        return find_nearest_ex.operator()<VisibleType::Sync, idx_is_dirt>();
+        return find_nearest_ex.template operator()<VisibleType::Sync, idx_is_dirt>();
       }
       else {
-        return find_nearest_ex.operator()<VisibleType::NonSync, idx_is_dirt>();
+        return find_nearest_ex.template operator()<VisibleType::NonSync, idx_is_dirt>();
       }
     }
   };
 
   const bool is_dirt = bool(umesh->bm->elem_index_dirty & BM_FACE);
   if (is_dirt) {
-    return find_nearest_idx_ex.operator()<true>();
+    return find_nearest_idx_ex.template operator()<true>();
   }
   else {
-    return find_nearest_idx_ex.operator()<false>();
+    return find_nearest_idx_ex.template operator()<false>();
   }
 };
 

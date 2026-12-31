@@ -5,8 +5,7 @@
 #pragma once
 
 #include "bm_tag.hh"
-#include "bmesh.hh"
-#include "umesh.hh"
+#include <bmesh_class.hh>
 
 using namespace blender;
 

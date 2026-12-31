@@ -5,7 +5,6 @@
 
 #include "umesh.hh"
 #include "utils/bm_tag.hh"
-#include <assert.h>
 
 #ifdef _WIN32
 #  define DLL_EXPORT __declspec(dllexport)
@@ -38,14 +37,14 @@
 
   if (USE_GENERIC_UV_SYNC) [[likely]] {
     if (this->sync) {
-      return has_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+      return has_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -64,14 +63,16 @@
       }
     };
     if (this->sync) {
-      return has_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
       }
     };
   }
@@ -116,18 +117,18 @@
   if (USE_GENERIC_UV_SYNC) [[likely]] {
     if (this->sync) {
       if (this->sync_valid) {
-        return has_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+        return has_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -149,14 +150,16 @@
     };
 
     if (this->sync) {
-      return has_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
       }
     };
   }
@@ -201,18 +204,18 @@
   if (USE_GENERIC_UV_SYNC) [[likely]] {
     if (this->sync) {
       if (this->sync_valid) {
-        return has_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+        return has_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -225,14 +228,16 @@
     };
 
     if (this->sync) {
-      return has_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_sel_ex.operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
       }
       else {
-        return has_sel_ex.operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
+        return has_sel_ex
+            .template operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
       }
     };
   }
@@ -297,24 +302,24 @@
   if (USE_GENERIC_UV_SYNC) {
     if (this->sync) {
       if (this->sync_valid) {
-        return has_part_sel.operator()<VisibleType::Sync, SelectType::ValidSync>();
+        return has_part_sel.template operator()<VisibleType::Sync, SelectType::ValidSync>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (this->sync) {
-      return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!this->sync) {
@@ -332,10 +337,11 @@
       };
 
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return has_part_sel
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -388,28 +394,29 @@
     if (this->sync) {
       if (this->sync_valid) {
         if (this->is_full_face_selected()) {
-          return has_part_sel.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return has_part_sel
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return has_part_sel.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return has_part_sel.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (this->sync) {
-      return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!this->sync) {
@@ -427,10 +434,11 @@
       };
 
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return has_part_sel
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -483,28 +491,29 @@
     if (this->sync) {
       if (this->sync_valid) {
         if (this->is_full_face_selected()) {
-          return has_part_sel.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return has_part_sel
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return has_part_sel.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return has_part_sel.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (this->sync) {
-      return has_part_sel.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_part_sel.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!this->sync) {
@@ -515,10 +524,11 @@
       };
 
       if (this->is_full_face_selected()) {
-        return has_part_sel.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return has_part_sel
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return has_part_sel.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return has_part_sel.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -547,22 +557,24 @@
     if (this->sync) {
       if (this->sync_valid) {
         if (this->is_full_face_selected()) {
-          return has_full_sel_ex.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return has_full_sel_ex
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return has_full_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return has_full_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return has_full_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return has_full_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return has_full_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return has_full_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return has_full_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return has_full_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -570,7 +582,7 @@
   /* Legacy case. */
   else {
     if (this->sync) {
-      return has_full_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return has_full_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
 
@@ -580,10 +592,12 @@
       }
 
       if (this->is_full_face_selected()) {
-        return has_full_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return has_full_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return has_full_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return has_full_sel_ex
+            .template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -646,28 +660,29 @@ void UMesh::set_selected_faces_tag()
     if (this->sync) {
       if (this->sync_valid) {
         if (this->is_full_face_selected()) {
-          return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return set_tag_ex
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return set_tag_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return set_tag_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (this->sync) {
-      return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!this->sync) {
@@ -693,10 +708,11 @@ void UMesh::set_selected_faces_tag()
       };
 
       if (this->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return set_tag_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -717,28 +733,29 @@ void UMesh::set_non_selected_faces_tag()
     if (this->sync) {
       if (this->sync_valid) {
         if (this->is_full_face_selected()) {
-          return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return set_tag_ex
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return set_tag_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return set_tag_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (this->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (this->sync) {
-      return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!this->sync) {
@@ -758,10 +775,11 @@ void UMesh::set_non_selected_faces_tag()
       };
 
       if (this->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return set_tag_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -785,10 +803,10 @@ void UMesh::set_tag_by_visible_corners()
   }
   else {
     if (this->sync) {
-      tag_visible_ex.operator()<VisibleType::Sync>();
+      tag_visible_ex.template operator()<VisibleType::Sync>();
     }
     else {
-      tag_visible_ex.operator()<VisibleType::NonSync>();
+      tag_visible_ex.template operator()<VisibleType::NonSync>();
     }
   }
 }

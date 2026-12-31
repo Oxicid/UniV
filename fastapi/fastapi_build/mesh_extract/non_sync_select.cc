@@ -3,14 +3,21 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "BLI_heap.hh"
-#include "BLI_math_geom.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_memarena.hh"
 #include "BLI_polyfill_2d.hh"
 #include "BLI_polyfill_2d_beautify.hh"
 
 #include "umesh.hh"
+#include <BLI_array.hh>
+#include <BLI_math_geom_c.hh>
+#include <BLI_math_vector_types.hh>
+#include <BLI_sys_types.hh>
+#include <bmesh_class.hh>
+#include <cassert>
 #include <iostream>
+#include <utils/bm_tag.hh>
+#include <uversion.hh>
 
 inline static void polyfill_add_to_buffer_3d(
     BMFace *f, float3 *r_tris, int &r_tris_size, MemArena *arena, Heap *heap)
@@ -127,7 +134,7 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
       if (is_face_selected<VT, ST>(f, umesh)) {
         polyfill_add_to_buffer_3d(f, r_tris, r_tris_size, arena, heap);
 
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           BMFace *pair_face = crn->radial_prev->f;
           if (!is_face_selected_simple(pair_face, umesh)) {
@@ -143,7 +150,7 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
           continue;
         }
 
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if constexpr (EM == BMElemMode::Vert) {
             if (is_vert_selected_simple<ST>(crn, umesh)) {
@@ -176,30 +183,30 @@ DLL_EXPORT void UniV_extract_data_non_sync_selected_3d(UMesh *umesh,
     using enum VisibleType;
     if (USE_GENERIC_UV_SYNC) {
       if (umesh->is_full_face_selected()) {
-        non_sync_sel_impl.operator()<FullSelected, SelectType::NonSync, EM>();
+        non_sync_sel_impl.template operator()<FullSelected, SelectType::NonSync, EM>();
       }
       else {
-        non_sync_sel_impl.operator()<NonSync, SelectType::NonSync, EM>();
+        non_sync_sel_impl.template operator()<NonSync, SelectType::NonSync, EM>();
       }
     }
     else {
       if (umesh->is_full_face_selected()) {
-        non_sync_sel_impl.operator()<FullSelected, SelectType::NonSyncLegacy, EM>();
+        non_sync_sel_impl.template operator()<FullSelected, SelectType::NonSyncLegacy, EM>();
       }
       else {
-        non_sync_sel_impl.operator()<NonSync, SelectType::NonSyncLegacy, EM>();
+        non_sync_sel_impl.template operator()<NonSync, SelectType::NonSyncLegacy, EM>();
       }
     }
   };
 
   if (umesh->elem_mode == BMElemMode::Vert) {
-    non_sync_sel_impl_split.operator()<BMElemMode::Vert>();
+    non_sync_sel_impl_split.template operator()<BMElemMode::Vert>();
   }
   else if (umesh->elem_mode == BMElemMode::Edge) {
-    non_sync_sel_impl_split.operator()<BMElemMode::Edge>();
+    non_sync_sel_impl_split.template operator()<BMElemMode::Edge>();
   }
   else {
-    non_sync_sel_impl_split.operator()<BMElemMode::Face>();
+    non_sync_sel_impl_split.template operator()<BMElemMode::Face>();
   }
 }
 }

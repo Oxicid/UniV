@@ -4,10 +4,13 @@
 
 #pragma once
 
-#include "bmesh.hh"
 #include "utils/bm_tag.hh"
 #include "uversion.hh"
-#include <assert.h>
+#include <bmesh_class.hh>
+#include <cassert>
+#include <intern/bmesh_inline.hh>
+#include <intern/bmesh_iterators.hh>
+#include <utility>
 
 #ifdef _WIN32
 #  define DLL_EXPORT __declspec(dllexport)
@@ -40,26 +43,13 @@
 #define EDGE_CORNERS_ITER(crn, e) UMESH_ITER_ELEM(crn, e, BMLoop, BM_LOOPS_OF_EDGE)
 #define VERT_CORNERS_ITER(crn, v) UMESH_ITER_ELEM(crn, v, BMLoop, BM_LOOPS_OF_VERT)
 
-constexpr int get_crn_it_type_([[maybe_unused]] BMFace *f)
-{
-  return BM_LOOPS_OF_FACE;
-}
-constexpr int get_crn_it_type_([[maybe_unused]] BMEdge *e)
-{
-  return BM_LOOPS_OF_EDGE;
-}
-constexpr int get_crn_it_type_([[maybe_unused]] BMVert *v)
-{
-  return BM_LOOPS_OF_VERT;
-}
-
-#define CORNERS_ITER(elem, data) \
-  for (BMIter _iter_##elem, *_iter_ptr_##elem = &_iter_##elem; _iter_ptr_##elem; \
-       _iter_ptr_##elem = nullptr) \
-    for (BMLoop *elem = static_cast<BMLoop *>( \
-             BM_iter_new(_iter_ptr_##elem, nullptr, get_crn_it_type_(data), data)); \
-         elem; \
-         elem = static_cast<BMLoop *>(BM_iter_step(_iter_ptr_##elem)))
+#define FACE_CORNERS_ITER(elem, f) \
+  static_assert(std::is_same_v<std::remove_const_t<decltype(f)>, BMFace *>); \
+  for (BMLoop *_first_iter_##elem = BM_FACE_FIRST_LOOP(f), \
+              *elem = _first_iter_##elem, \
+              *_iter_##elem = nullptr; \
+       elem != _iter_##elem; \
+       elem = elem->next, _iter_##elem = _first_iter_##elem)
 
 enum class BMElemMode : char {
   Vert,

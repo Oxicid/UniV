@@ -646,12 +646,12 @@ class DrawCallStretchAngle2D:
     @classmethod
     def init(cls, umesh: UMesh) -> "DrawCallStretchAngle2D | None":
         if fastapi.FastAPI.lib:
-            try:
-                vertices, indices, angles_uv, angles_3d = fastapi.ExtractData.extract_data_stretch_angle_2d(umesh)  # fmt: skip
-            except OSError:
-                # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
-                #  This needs to be fixed, or a custom arena implementation should be created.
-                vertices, indices, angles_uv, angles_3d = cls.extract_data(umesh)
+            vertices, indices, angles_uv, angles_3d = fastapi.ExtractData.extract_data_stretch_angle_2d(umesh)  # fmt: skip
+            # try:
+            # except OSError:
+            #     # TODO: BLI_memarena_new handles mutexes incorrectly on the first call in Blender 5.0 and earlier.
+            #     #  This needs to be fixed, or a custom arena implementation should be created.
+            #     vertices, indices, angles_uv, angles_3d = cls.extract_data(umesh)
         else:
             vertices, indices, angles_uv, angles_3d = cls.extract_data(umesh)
 

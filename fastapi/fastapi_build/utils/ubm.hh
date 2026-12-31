@@ -4,9 +4,11 @@
 
 #pragma once
 
-#include "BLI_math_geom.hh"
 #include "BLI_vector.hh"
-#include "bmesh.hh"
+#include <BLI_math_vector_types.hh>
+#include <bmesh_class.hh>
+#include <cmath>
+#include <intern/math_vector_inline.cc>
 
 using namespace blender;
 

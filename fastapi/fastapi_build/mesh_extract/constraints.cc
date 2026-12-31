@@ -2,8 +2,6 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
-// #include "bm_tag.hh"
-// #include "bmesh.hh"
 #include "umesh.hh"
 #include "utils/bm_tag.hh"
 #include <iostream>

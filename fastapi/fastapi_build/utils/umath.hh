@@ -10,8 +10,6 @@
 #include "BLI_math_vector_types.hh"
 #include "BLI_vector.hh"
 #include <algorithm>
-#include <assert.h>
-#include <ranges>
 #include <type_traits>
 
 using namespace blender;

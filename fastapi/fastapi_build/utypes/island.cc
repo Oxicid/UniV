@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "island.hh"
-#include "BBox.hh"
 #include "BLI_math_geom.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_span.hh"
+#include "bbox.hh"
 #include "upython.hh"
 #include "utils/bm_tag.hh"
 #include "utils/umath.hh"
@@ -44,7 +44,7 @@ static bool PyAdvIsland_is_full_elem_ex(void *py_faces, UMesh *umesh)
         }
       }
       else {
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if constexpr (EM == BMElemMode::Vert) {
             is_selected = is_vert_selected_simple<ST>(crn, umesh);
@@ -71,14 +71,14 @@ static bool PyAdvIsland_is_full_elem_ex(void *py_faces, UMesh *umesh)
   };
 
   if (umesh->sync and !umesh->sync_valid) {
-    return is_full_desel.operator()<SelectType::InvalidSync>();
+    return is_full_desel.template operator()<SelectType::InvalidSync>();
   }
   else {
     if (USE_GENERIC_UV_SYNC) {
-      return is_full_desel.operator()<SelectType::ValidSync>();
+      return is_full_desel.template operator()<SelectType::ValidSync>();
     }
     else {
-      return is_full_desel.operator()<SelectType::NonSyncLegacy>();
+      return is_full_desel.template operator()<SelectType::NonSyncLegacy>();
     }
   }
 }
@@ -113,7 +113,7 @@ static bool PyAdvIsland_is_partial_elem_select_ex(void *py_faces, UMesh *umesh)
         }
       }
       else {
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if constexpr (EM == BMElemMode::Vert) {
             is_selected = is_vert_selected_simple<ST>(crn, umesh);
@@ -141,14 +141,14 @@ static bool PyAdvIsland_is_partial_elem_select_ex(void *py_faces, UMesh *umesh)
   };
 
   if (umesh->sync and !umesh->sync_valid) {
-    return is_full_desel.operator()<SelectType::InvalidSync>();
+    return is_full_desel.template operator()<SelectType::InvalidSync>();
   }
   else {
     if (USE_GENERIC_UV_SYNC) {
-      return is_full_desel.operator()<SelectType::ValidSync>();
+      return is_full_desel.template operator()<SelectType::ValidSync>();
     }
     else {
-      return is_full_desel.operator()<SelectType::NonSyncLegacy>();
+      return is_full_desel.template operator()<SelectType::NonSyncLegacy>();
     }
   }
 }
@@ -186,7 +186,7 @@ bool PyAdvIsland_rotate_ex(
 
     for (void *py_face : faces) {
       BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-      CORNERS_ITER(crn, f)
+      FACE_CORNERS_ITER(crn, f)
       {
         float2 &co = get_uv_co(crn, uv);
         co = (co * rot_matrix) + diff;
@@ -200,7 +200,7 @@ bool PyAdvIsland_rotate_ex(
 
     for (void *py_face : faces) {
       BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-      CORNERS_ITER(crn, f)
+      FACE_CORNERS_ITER(crn, f)
       {
         float2 &co = get_uv_co(crn, uv);
         co = (rot_matrix * co) + diff;
@@ -235,7 +235,7 @@ auto IslandBase::calc_iter_ex(UMesh *umesh) -> std::generator<Vector<BMFace *>>
     while (parts_of_island.size() != 0) {
       for (BMFace *f : parts_of_island) {
         /* Running through all the neighboring faces. */
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if constexpr (with_seams == true) {
             if (BM_elem_flag_test(crn->e, BM_ELEM_SEAM)) {
@@ -327,7 +327,7 @@ DLL_EXPORT BBox PyAdvIsland_calc_bbox(void *py_faces, UMesh *umesh)
 
   for (void *py_face : MutableSpan_from_PyList(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-    CORNERS_ITER(crn, f)
+    FACE_CORNERS_ITER(crn, f)
     {
       float2 co = get_uv_co(crn, uv);
       // assert(co != float2(0.0f, 0.0f));
@@ -348,7 +348,7 @@ DLL_EXPORT bool PyAdvIsland_move(void *py_faces, UMesh *umesh, float2 delta)
 
   for (void *py_face : MutableSpan_from_PyList(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-    CORNERS_ITER(crn, f)
+    FACE_CORNERS_ITER(crn, f)
     {
       float2 &co = get_uv_co(crn, uv);
       co += delta;
@@ -379,7 +379,7 @@ DLL_EXPORT bool PyAdvIsland_scale(void *py_faces, UMesh *umesh, float2 scale, fl
 
   for (void *py_face : MutableSpan_from_PyList(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-    CORNERS_ITER(crn, f)
+    FACE_CORNERS_ITER(crn, f)
     {
       float2 &co = get_uv_co(crn, uv);
       co = co * scale + diff;
@@ -398,7 +398,7 @@ DLL_EXPORT bool PyAdvIsland_scale_simple(void *py_faces, UMesh *umesh, float2 sc
 
   for (void *py_face : MutableSpan_from_PyList(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-    CORNERS_ITER(crn, f)
+    FACE_CORNERS_ITER(crn, f)
     {
       float2 &co = get_uv_co(crn, uv);
       co *= scale;
@@ -420,7 +420,7 @@ DLL_EXPORT bool PyAdvIsland_scale_with_move(
 
   for (void *py_face : MutableSpan_from_PyList(py_faces)) {
     BMFace *f = get_elem_from_py_elem<BMFace>(py_face);
-    CORNERS_ITER(crn, f)
+    FACE_CORNERS_ITER(crn, f)
     {
       float2 &co = get_uv_co(crn, uv);
       co = co * scale + diff;
@@ -523,15 +523,15 @@ DLL_EXPORT float PyAdvIsland_calc_area_3d(void *py_faces,
 
   bool need_scale_ex = !univ::vec_isclose_to_uniform(scale);
   if (!need_scale_ex) {
-    return calc_area_3d.operator()<false, false>();
+    return calc_area_3d.template operator()<false, false>();
   }
   else {
     bool is_non_anisotropic_scale_ex = univ::vec_isclose(scale, scale.xxx());
     if (is_non_anisotropic_scale_ex) {
-      return calc_area_3d.operator()<true, true>();
+      return calc_area_3d.template operator()<true, true>();
     }
     else {
-      return calc_area_3d.operator()<true, false>();
+      return calc_area_3d.template operator()<true, false>();
     }
   }
 }
@@ -597,18 +597,18 @@ DLL_EXPORT void *IslandBase_calc_iter_ex(UMesh *umesh,
 
   if (with_seams) {
     if (single_connect) {
-      return calc_iter_ex.operator()<true, true>();
+      return calc_iter_ex.template operator()<true, true>();
     }
     else {
-      return calc_iter_ex.operator()<true, false>();
+      return calc_iter_ex.template operator()<true, false>();
     }
   }
   else {
     if (single_connect) {
-      return calc_iter_ex.operator()<false, true>();
+      return calc_iter_ex.template operator()<false, true>();
     }
     else {
-      return calc_iter_ex.operator()<false, false>();
+      return calc_iter_ex.template operator()<false, false>();
     }
   }
 }

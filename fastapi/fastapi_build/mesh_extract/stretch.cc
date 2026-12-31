@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "BLI_heap.hh"
-#include "BLI_math_geom.hh"
 #include "BLI_memarena.hh"
 #include "BLI_polyfill_2d.hh"
 #include "BLI_polyfill_2d_beautify.hh"
@@ -13,7 +12,15 @@
 #include "utils/umath.hh"
 
 #include "utils/ubm.hh"
+#include <BLI_math_vector.hh>
+#include <BLI_math_vector_types.hh>
+#include <BLI_sys_types.hh>
+#include <bmesh_class.hh>
+#include <cassert>
+#include <cfloat>
+#include <cmath>
 #include <iostream>
+#include <utils/bm_tag.hh>
 
 inline static void polyfill_indices_to_buffer_3d(Vector<float2> &coords,
                                                  int *r_tris_idx,
@@ -104,7 +111,7 @@ DLL_EXPORT int UniV_extract_data_stretch_area_2d(UMesh *umesh,
         continue;
       }
       coords_uv.reserve(f->len);
-      CORNERS_ITER(crn, f)
+      FACE_CORNERS_ITER(crn, f)
       {
         float2 uv_co = get_uv_co(crn, uv);
         r_points[r_points_size++] = uv_co;
@@ -140,24 +147,24 @@ DLL_EXPORT int UniV_extract_data_stretch_area_2d(UMesh *umesh,
 
   auto stretch_area_impl_split = [&]<ScaleType ScT>() {
     if (umesh->is_full_face_selected()) {
-      stretch_area_impl.operator()<VisibleType::FullSelected, ScT>();
+      stretch_area_impl.template operator()<VisibleType::FullSelected, ScT>();
     }
     else if (umesh->sync) {
-      stretch_area_impl.operator()<VisibleType::Sync, ScT>();
+      stretch_area_impl.template operator()<VisibleType::Sync, ScT>();
     }
     else {
-      stretch_area_impl.operator()<VisibleType::NonSync, ScT>();
+      stretch_area_impl.template operator()<VisibleType::NonSync, ScT>();
     }
   };
 
   if (univ::vec_isclose_to_uniform_abs(scale)) {
-    stretch_area_impl_split.operator()<ScaleType::Uniform>();
+    stretch_area_impl_split.template operator()<ScaleType::Uniform>();
   }
   else if (univ::vec_isclose(scale, scale.zzz())) {
-    stretch_area_impl_split.operator()<ScaleType::Scaled>();
+    stretch_area_impl_split.template operator()<ScaleType::Scaled>();
   }
   else {
-    stretch_area_impl_split.operator()<ScaleType::Anisotropic>();
+    stretch_area_impl_split.template operator()<ScaleType::Anisotropic>();
   }
   return r_points_size;
 }
@@ -215,7 +222,7 @@ DLL_EXPORT int UniV_extract_data_stretch_angle_2d(UMesh *umesh,
 
       float2 curr_uv_vec;
       float3 curr_3d_vec;
-      CORNERS_ITER(crn, f)
+      FACE_CORNERS_ITER(crn, f)
       {
         if (crn != prev_crn) {
           float2 uv_co = get_uv_co(crn, uv);
@@ -265,21 +272,21 @@ DLL_EXPORT int UniV_extract_data_stretch_angle_2d(UMesh *umesh,
 
   auto stretch_area_impl_split = [&]<ScaleType ScT>() {
     if (umesh->is_full_face_selected()) {
-      stretch_area_impl.operator()<VisibleType::FullSelected, ScT>();
+      stretch_area_impl.template operator()<VisibleType::FullSelected, ScT>();
     }
     else if (umesh->sync) {
-      stretch_area_impl.operator()<VisibleType::Sync, ScT>();
+      stretch_area_impl.template operator()<VisibleType::Sync, ScT>();
     }
     else {
-      stretch_area_impl.operator()<VisibleType::NonSync, ScT>();
+      stretch_area_impl.template operator()<VisibleType::NonSync, ScT>();
     }
   };
 
   if (univ::vec_isclose(scale, scale.zzz())) {
-    stretch_area_impl_split.operator()<ScaleType::Uniform>();
+    stretch_area_impl_split.template operator()<ScaleType::Uniform>();
   }
   else {
-    stretch_area_impl_split.operator()<ScaleType::Anisotropic>();
+    stretch_area_impl_split.template operator()<ScaleType::Anisotropic>();
   }
 
   return r_points_size;

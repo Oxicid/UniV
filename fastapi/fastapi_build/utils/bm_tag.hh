@@ -4,10 +4,10 @@
 
 #pragma once
 
-#include "BLI_math_vector.hh"
-#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "bmesh.hh"
+#include <bmesh_class.hh>
+#include <intern/bmesh_inline.hh>
+#include <utility>
 
 using namespace blender;
 

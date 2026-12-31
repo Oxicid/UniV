@@ -3,13 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "BLI_heap.hh"
-#include "BLI_math_geom.hh"
 #include "BLI_memarena.hh"
 #include "BLI_polyfill_2d.hh"
 #include "BLI_polyfill_2d_beautify.hh"
 
 #include "umesh.hh"
+#include <BLI_math_geom_c.hh>
+#include <BLI_math_vector_types.hh>
+#include <BLI_sys_types.hh>
 #include <iostream>
+#include <utils/bm_tag.hh>
 
 template<VisibleType VT> int extract_data_flipped2d_impl(UMesh *umesh, float2 *r_array)
 {

@@ -2,17 +2,14 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
-#include "bm_iterable.hh"
-
-#include "BBox.hh"
-#include "BLI_math_geom.hh"
-#include "BLI_math_matrix_c.hh"
-#include "BLI_span.hh"
 #include "umesh.hh"
 #include "upython.hh"
 #include "utils/bm_tag.hh"
-#include "utils/umath.hh"
-#include <iostream>
+#include <BLI_vector.hh>
+#include <bmesh_class.hh>
+#include <cassert>
+#include <cstdint>
+#include <uversion.hh>
 
 extern "C" {
 
@@ -43,28 +40,29 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_faces(UMesh *umesh, int py_fac
     if (umesh->sync) {
       if (umesh->sync_valid) {
         if (umesh->is_full_face_selected()) {
-          return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return set_tag_ex
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return set_tag_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return set_tag_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (umesh->sync) {
-      return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!umesh->sync) {
@@ -82,10 +80,11 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_faces(UMesh *umesh, int py_fac
       };
 
       if (umesh->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return set_tag_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -162,28 +161,29 @@ DLL_EXPORT void *PyUtils_get_filtered_unselected_uv_faces(UMesh *umesh, int py_f
     if (umesh->sync) {
       if (umesh->sync_valid) {
         if (umesh->is_full_face_selected()) {
-          return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::ValidSync>();
+          return set_tag_ex
+              .template operator()<VisibleType::FullSelected, SelectType::ValidSync>();
         }
         else {
-          return set_tag_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+          return set_tag_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
         }
       }
       else {
-        return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
   else {
     if (umesh->sync) {
-      return set_tag_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return set_tag_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (!umesh->sync) {
@@ -201,10 +201,11 @@ DLL_EXPORT void *PyUtils_get_filtered_unselected_uv_faces(UMesh *umesh, int py_f
       };
 
       if (umesh->is_full_face_selected()) {
-        return set_tag_ex.operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
+        return set_tag_ex
+            .template operator()<VisibleType::FullSelected, SelectType::NonSyncLegacy>();
       }
       else {
-        return set_tag_ex.operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
+        return set_tag_ex.template operator()<VisibleType::NonSync, SelectType::NonSyncLegacy>();
       }
     }
   }
@@ -220,7 +221,7 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_vert(UMesh *umesh, int py_corn
     UMESH_FACES_ITER(f, umesh)
     {
       if (is_visible<VT>(f, umesh->sync)) {
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if (is_vert_selected_simple<ST>(crn, umesh)) {
             void *py_crn = UPyBMLoop_CreatePyObject(bm, crn, py_corners_offset);
@@ -244,18 +245,18 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_vert(UMesh *umesh, int py_corn
   if (USE_GENERIC_UV_SYNC) [[likely]] {
     if (umesh->sync) {
       if (umesh->sync_valid) {
-        return get_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+        return get_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return get_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return get_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return get_sel_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return get_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -268,14 +269,16 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_vert(UMesh *umesh, int py_corn
     };
 
     if (umesh->sync) {
-      return get_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return get_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return get_sel_ex.operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
+        return get_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
+        return get_sel_ex
+            .template operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
       }
     };
   }
@@ -291,7 +294,7 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_edge(UMesh *umesh, int py_corn
     UMESH_FACES_ITER(f, umesh)
     {
       if (is_visible<VT>(f, umesh->sync)) {
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           if (is_edge_selected_simple<ST>(crn, umesh)) {
             void *py_crn = UPyBMLoop_CreatePyObject(bm, crn, py_corners_offset);
@@ -315,18 +318,18 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_edge(UMesh *umesh, int py_corn
   if (USE_GENERIC_UV_SYNC) [[likely]] {
     if (umesh->sync) {
       if (umesh->sync_valid) {
-        return get_sel_ex.operator()<VisibleType::Sync, SelectType::ValidSync>();
+        return get_sel_ex.template operator()<VisibleType::Sync, SelectType::ValidSync>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+        return get_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
       }
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return get_sel_ex.operator()<VisibleType::FullSelected, SelectType::NonSync>();
+        return get_sel_ex.template operator()<VisibleType::FullSelected, SelectType::NonSync>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::NonSync, SelectType::NonSync>();
+        return get_sel_ex.template operator()<VisibleType::NonSync, SelectType::NonSync>();
       }
     }
   }
@@ -347,14 +350,16 @@ DLL_EXPORT void *PyUtils_get_filtered_selected_uv_edge(UMesh *umesh, int py_corn
     };
 
     if (umesh->sync) {
-      return get_sel_ex.operator()<VisibleType::Sync, SelectType::InvalidSync>();
+      return get_sel_ex.template operator()<VisibleType::Sync, SelectType::InvalidSync>();
     }
     else {
       if (umesh->is_full_face_selected()) {
-        return get_sel_ex.operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
+        return get_sel_ex
+            .template operator()<VisibleType::FullSelected, SelectType::RuntimeCheck>();
       }
       else {
-        return get_sel_ex.operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
+        return get_sel_ex
+            .template operator()<VisibleType::RuntimeCheck, SelectType::RuntimeCheck>();
       }
     };
   }
@@ -371,7 +376,7 @@ DLL_EXPORT void *PyUtils_get_filtered_visible_uv_corners(UMesh *umesh, int py_co
     UMESH_FACES_ITER(f, umesh)
     {
       if (is_visible<VT>(f, umesh->sync)) {
-        CORNERS_ITER(crn, f)
+        FACE_CORNERS_ITER(crn, f)
         {
           void *py_crn = UPyBMLoop_CreatePyObject(bm, crn, py_corners_offset);
           visible_py_corners.append_unchecked(py_crn);
@@ -388,14 +393,14 @@ DLL_EXPORT void *PyUtils_get_filtered_visible_uv_corners(UMesh *umesh, int py_co
   };
 
   if (umesh->is_full_face_selected()) {
-    return get_visible_ex.operator()<VisibleType::FullSelected>();
+    return get_visible_ex.template operator()<VisibleType::FullSelected>();
   }
   else {
     if (umesh->sync) {
-      return get_visible_ex.operator()<VisibleType::Sync>();
+      return get_visible_ex.template operator()<VisibleType::Sync>();
     }
     else {
-      return get_visible_ex.operator()<VisibleType::NonSync>();
+      return get_visible_ex.template operator()<VisibleType::NonSync>();
     }
   }
 }
