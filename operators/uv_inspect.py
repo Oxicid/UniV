@@ -512,6 +512,169 @@ scaled islands from the calculation, focusing only on actual stretches"""
                     return False
         return True
 
+class UNIV_OT_Check_Non_Splitted_info:
+    def __init__(self):
+        self.unmarked_boundaries_counter = 0
+        self.non_manifold_counter = 0
+        self.unmarked_angle_counter = 0
+        self.sharps_counter = 0
+        self.non_splitted_seam_counter = 0
+        self.mtl_counter = 0
+
+    def data_formatting(self):
+        r_text = ""
+        if self.unmarked_boundaries_counter:
+            r_text += f"Unmarked Boundaries - {self.unmarked_boundaries_counter!r}. "
+        if self.non_manifold_counter:
+            r_text += f"Non-Manifolds - {self.non_manifold_counter!r}. "
+        if self.unmarked_angle_counter:
+            r_text += f"Unmarked Angles - {self.unmarked_angle_counter!r}. "
+        if self.sharps_counter:
+            r_text += f"Unmarked Sharps - {self.sharps_counter!r}. "
+        if self.non_splitted_seam_counter:
+            r_text += f"Non-Splitted Mark Seams - {self.non_splitted_seam_counter!r}. "
+        if self.mtl_counter:
+            r_text += f"Non-Splitted Materials - {self.mtl_counter!r}. "
+
+        if r_text:
+
+            r_text = f"Found: {len(self)!r} Non-Splitted/Unmarked edges. {r_text}"
+        return r_text
+
+    def __len__(self):
+        return sum((self.unmarked_boundaries_counter, self.non_manifold_counter, self.unmarked_angle_counter,
+                                self.sharps_counter, self.non_splitted_seam_counter, self.mtl_counter))
+
+    def to_dict(self):
+        dict_info = {}
+        if self.unmarked_boundaries_counter:
+            dict_info["Unmarked Boundaries"] = self.unmarked_boundaries_counter
+        if self.non_manifold_counter:
+            dict_info["Non-Manifolds"] = self.non_manifold_counter
+        if self.unmarked_angle_counter:
+            dict_info["Unmarked Angles"] = self.unmarked_angle_counter
+        if self.sharps_counter:
+            dict_info["Unmarked Sharps"] = self.sharps_counter
+        if self.non_splitted_seam_counter:
+            dict_info["Non-Splitted Seams"] = self.non_splitted_seam_counter
+        if self.mtl_counter:
+            dict_info["Non-Splitted Materials"] = self.mtl_counter
+        return dict_info
+
+
+class UNIV_OT_Check_Non_Splitted_Fix(Operator):
+    bl_idname = "uv.univ_check_non_splitted_fix"
+    bl_label = "Set Seams"
+    bl_options = {"REGISTER", "UNDO"}
+
+    ot: EnumProperty(name="OT", options={"HIDDEN"}, items = utils.ENUM("Unmarked Boundaries", "Non-Manifolds", "Unmarked Angles",
+                                                                       "Unmarked Sharps", "Non-Splitted Seams", "Non-Splitted Materials"))
+    mark_or_select: BoolProperty(name="OT", options={"HIDDEN"}, default=True)
+
+    def execute(self, context):
+        if "Non-Splitted" not in INSPECT_INFO:
+            self.report({"INFO"}, "Not found inspect info.")
+            return {"FINISHED"}
+
+        info = INSPECT_INFO["Non-Splitted"]
+        if not len(info):
+            self.report({"INFO"}, "All issues was resolved.")
+            del INSPECT_INFO["Non-Splitted"]
+            return {"FINISHED"}
+
+        if self.mark_or_select:
+            match self.ot:
+                case "Unmarked Boundaries":
+                    info.unmarked_boundaries_counter = 0
+                case "Non-Manifolds":
+                    info.non_manifold_counter = 0
+                case "Unmarked Angles":
+                    info.unmarked_angle_counter = 0
+                case "Unmarked Sharps":
+                    info.sharps_counter = 0
+                case "Non-Splitted Seams":
+                    info.non_splitted_seam_counter = 0
+                case "Non-Splitted Materials":
+                    info.mtl_counter = 0
+                case _:
+                    raise NotImplementedError(self.ot)
+        else:
+            bpy.ops.uv.select_all(action="DESELECT")
+
+        if not len(info):
+            del INSPECT_INFO["Non-Splitted"]
+
+        umeshes = UMeshes()
+        for umesh in umeshes:
+            if any(m.type in ("BEVEL", "SUBSURF", "MULTIRES")
+                   for m in umesh.obj.modifiers if m.show_viewport):
+                angle = math.pi
+            else:
+                angle = umesh.smooth_angle
+
+            is_boundary = utils.is_boundary_func(umesh, with_seam=False)
+
+            to_select = set()
+            for crn in utils.calc_visible_uv_corners(umesh):
+                pair_crn = crn.link_loop_radial_prev
+                if pair_crn in to_select:
+                    continue
+
+                edge = crn.edge
+                if is_boundary(crn):
+                    if edge.seam or edge.is_boundary:
+                        continue
+
+                    if self.ot == "Unmarked Boundaries":
+                        if self.mark_or_select:
+                            edge.seam = True
+                        else:
+                            to_select.add(crn)
+                elif not edge.smooth:
+                    if self.ot == "Unmarked Sharps":
+                        if self.mark_or_select:
+                            edge.seam = True
+                        else:
+                            to_select.add(crn)
+                else:
+                    face_angle = edge.calc_face_angle(1000.0)
+                    if face_angle >= angle:
+                        if face_angle == 1000.0:
+                            if self.ot == "Non-Manifolds":
+                                if self.mark_or_select:
+                                    edge.seam = True
+                                else:
+                                    to_select.add(crn)
+                            continue
+                        else:
+                            if self.ot == "Unmarked Angles":
+                                if self.mark_or_select:
+                                    edge.seam = True
+                                else:
+                                    to_select.add(crn)
+                            continue
+                    elif edge.seam:
+                        if self.ot == "Non-Splitted Seams":
+                            to_select.add(crn)
+                        continue
+                    elif pair_crn.face.material_index != crn.face.material_index:
+                        if self.ot == "Non-Splitted Materials":
+                            if self.mark_or_select:
+                                edge.seam = True
+                            else:
+                                to_select.add(crn)
+                        continue
+                    else:
+                        continue
+
+            select_edge = utils.edge_select_linked_full_func(umesh, with_seam=False)
+            for crn in to_select:
+                crn.edge.select = True
+                select_edge(crn)
+                select_edge(crn.link_loop_radial_prev)
+
+        umeshes.update()
+        return {"FINISHED"}
 
 # noinspection PyTypeHints
 class UNIV_OT_Check_Non_Splitted(Operator):
@@ -550,8 +713,8 @@ class UNIV_OT_Check_Non_Splitted(Operator):
             max_angle_from_obj_smooth = max(umesh.smooth_angle for umesh in umeshes)
             self.user_angle = bl_math.clamp(self.user_angle, 0.0, max_angle_from_obj_smooth)
 
-        result = self.non_splitted(umeshes, self.use_auto_smooth, self.user_angle)
-        formatted_text = self.data_formatting(result)
+        info = self.non_splitted(umeshes, self.use_auto_smooth, self.user_angle)
+        formatted_text = info.data_formatting()
         if formatted_text:
             self.report({"WARNING"}, formatted_text)
             umeshes.update()
@@ -562,13 +725,7 @@ class UNIV_OT_Check_Non_Splitted(Operator):
 
     @staticmethod
     def non_splitted(umeshes: UMeshes, use_auto_smooth, user_angle, batch_inspect=False):
-        non_seam_counter = 0
-        non_manifold_counter = 0
-        angle_counter = 0
-        sharps_counter = 0
-        seam_counter = 0
-        mtl_counter = 0
-
+        info = UNIV_OT_Check_Non_Splitted_info()
         sync = umeshes.sync
         is_boundary = utils.is_boundary_sync if sync else utils.is_boundary_non_sync
 
@@ -594,29 +751,26 @@ class UNIV_OT_Check_Non_Splitted(Operator):
 
                 edge = crn.edge
                 if is_boundary(crn, uv):
-                    if crn.edge.seam:
+                    if edge.seam or edge.is_boundary:
                         continue
-                    if edge.is_boundary:
-                        continue
-                    non_seam_counter += 1
+                    info.unmarked_boundaries_counter += 1
+                    continue
                 elif not edge.smooth:
-                    sharps_counter += 1
-                    continue
-
-                face_angle = edge.calc_face_angle(1000.0)
-                if face_angle >= angle:
-                    if face_angle == 1000.0:
-                        non_manifold_counter += (
-                            1  # TODO: Check if batch_inspect disabled, after implement non manifold
-                        )
-                    else:
-                        angle_counter += 1
-                elif edge.seam:
-                    seam_counter += 1
-                elif pair_crn.face.material_index != crn.face.material_index:
-                    mtl_counter += 1
+                    info.sharps_counter += 1
                 else:
-                    continue
+                    face_angle = edge.calc_face_angle(1000.0)
+                    if face_angle >= angle:
+                        if face_angle == 1000.0:
+                            # TODO: Check if batch_inspect disabled, after implement non manifold
+                            info.non_manifold_counter += 1
+                        else:
+                            info.unmarked_angle_counter += 1
+                    elif edge.seam:
+                        info.non_splitted_seam_counter += 1
+                    elif pair_crn.face.material_index != crn.face.material_index:
+                        info.mtl_counter += 1
+                    else:
+                        continue
                 to_select.add(crn)
 
             umesh.sequence = to_select  # noqa
@@ -628,14 +782,7 @@ class UNIV_OT_Check_Non_Splitted(Operator):
                 if UNIV_OT_Check_Over.is_full_edge_selected_in_seq(umeshes):
                     for umesh in umeshes:
                         umesh.sequence = []
-                    return (
-                        non_seam_counter,
-                        non_manifold_counter,
-                        angle_counter,
-                        sharps_counter,
-                        seam_counter,
-                        mtl_counter,
-                    )
+                    return info
 
             if umeshes.elem_mode not in ("EDGE", "VERT"):
                 umeshes.elem_mode = "EDGE"
@@ -645,42 +792,7 @@ class UNIV_OT_Check_Non_Splitted(Operator):
                 for edge in umesh.sequence:
                     edge_select_set(edge, True)
                 umesh.sequence = []
-        return (
-            non_seam_counter,
-            non_manifold_counter,
-            angle_counter,
-            sharps_counter,
-            seam_counter,
-            mtl_counter,
-        )
-
-    @staticmethod
-    def data_formatting(counters):
-        (
-            non_seam_counter,
-            non_manifold_counter,
-            angle_counter,
-            sharps_counter,
-            seam_counter,
-            mtl_counter,
-        ) = counters
-        r_text = ""
-        if non_seam_counter:
-            r_text += f"Non-Seam - {non_seam_counter}. "
-        if non_manifold_counter:
-            r_text += f"Non-Manifolds - {non_manifold_counter}. "
-        if angle_counter:
-            r_text += f"Sharp Angles - {angle_counter}. "
-        if sharps_counter:
-            r_text += f"Mark Sharps - {sharps_counter}. "
-        if seam_counter:
-            r_text += f"Mark Seams - {seam_counter}. "
-        if mtl_counter:
-            r_text += f"Materials - {mtl_counter}. "
-
-        if r_text:
-            r_text = f"Found: {sum(counters)} non splitted edges. {r_text}"
-        return r_text
+        return info
 
 
 # noinspection PyTypeHints
@@ -1107,7 +1219,6 @@ class UNIV_OT_BatchInspect(Operator):
             ("Zero", UNIV_OT_Check_Zero),
             ("Flipped", UNIV_OT_Check_Flipped),
             ("Over", UNIV_OT_Check_Over),
-            ("Non-Splitted", UNIV_OT_Check_Non_Splitted),
         ):
             info = INSPECT_INFO.get(inspect_flag)
             if info:
@@ -1117,6 +1228,25 @@ class UNIV_OT_BatchInspect(Operator):
                     box.label(text=line)
                 if len(INSPECT_INFO) != 1:
                     box.operator(ot.bl_idname, icon_value=icons.icons.arrow)
+
+        info = INSPECT_INFO.get("Non-Splitted")
+        if info:
+            for check_type, counts in info.to_dict().items():
+                box = col.box()
+                wrapped_lines = textwrap.wrap(check_type + ": " + str(counts), width=72)
+                for line in wrapped_lines:
+                    box.label(text=line)
+
+                row = box.row()
+                if check_type != "Non-Splitted Seams":
+                    mark = row.operator("uv.univ_check_non_splitted_fix", text="Mark", icon="EDGESEL")
+                    mark.ot = check_type
+                    mark.mark_or_select = True
+
+                sel = row.operator("uv.univ_check_non_splitted_fix", text="Select", icon="RESTRICT_SELECT_OFF")
+                sel.ot = check_type
+                sel.mark_or_select = False
+
 
         info_list = INSPECT_INFO.get("Other")
         if info_list:
@@ -1128,6 +1258,8 @@ class UNIV_OT_BatchInspect(Operator):
 
                 if check_type == "Unapplied Scales":
                     box.operator("mesh.univ_smart_scale_apply")
+
+
 
     def invoke(self, context, event):
         if event.value == "PRESS":
@@ -1211,10 +1343,9 @@ class UNIV_OT_BatchInspect(Operator):
         if (
             Inspect.NonSplitted in flags or self.inspect_all
         ):  # Last check, because it switches elem mode to EDGE.
-            result = UNIV_OT_Check_Non_Splitted.non_splitted(
+            info = UNIV_OT_Check_Non_Splitted.non_splitted(
                 umeshes, use_auto_smooth=True, user_angle=180, batch_inspect=True
             )
-            info = UNIV_OT_Check_Non_Splitted.data_formatting(result)
             if info:
                 INSPECT_INFO["Non-Splitted"] = info
 

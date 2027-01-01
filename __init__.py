@@ -56,6 +56,7 @@ def load_register_types():
                 operators.uv_inspect.UNIV_OT_Check_Zero,
                 operators.uv_inspect.UNIV_OT_Check_Flipped,
                 operators.uv_inspect.UNIV_OT_Check_Non_Splitted,
+                operators.uv_inspect.UNIV_OT_Check_Non_Splitted_Fix,
                 operators.uv_inspect.UNIV_OT_Check_Overlap,
                 operators.uv_inspect.UNIV_OT_Check_Over,
                 operators.uv_inspect.UNIV_OT_Check_Other,
